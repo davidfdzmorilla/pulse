@@ -182,6 +182,10 @@ still in `0.x`, so any release may change things.
 
 ### Fixed
 
+- Recording audio in the Arrangement over a clip that was already there
+  replaces it over the take's stretch (the clips under it are cut at its
+  edges), so a punch-in redoes a phrase. The old clip stayed whole under
+  the new one and both played.
 - Recording audio with the tempo automated: the take stays on the beats it
   was played on. It was cut and placed as if the song ran at the project's
   base tempo, so it played early or late, more and more along the clip,

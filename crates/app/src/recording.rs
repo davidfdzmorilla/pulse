@@ -1157,6 +1157,76 @@ mod tests {
         }
     }
 
+    /// Recording audio over a clip that is already there replaces it over the
+    /// take's stretch: with punch in and out, a phrase in the middle of a take
+    /// is done again and what is around it stays. Both played, one under the
+    /// other.
+    #[test]
+    fn an_audio_take_replaces_what_it_is_recorded_over() {
+        use crate::midi_map::Transport;
+        let mut app = crate::app::PulseApp::headless(crate::project::Project::demo());
+        let (audio, mut engine) = crate::app::Audio::detached();
+        app.audio = audio;
+        for track in &mut app.project.tracks {
+            track.armed = false;
+            track.arrangement.clear();
+        }
+        app.project.tracks.push(crate::project::Track::new_audio("Voz", [0, 0, 0]));
+        let voice = app.project.tracks.len() - 1;
+        app.project.tracks[voice].monitor = crate::project::Monitor::Off;
+        app.project.tempo = 120.0;
+        app.project.loop_enabled = false;
+        app.sync_all();
+        app.sync_loop();
+        let (mut samples, mut markers, handle) = engine::detached_input(48_000.0, 1);
+        app.capture = Some(crate::capture::InputCapture::with_handle(None, handle));
+        app.toggle_arm(voice);
+        let frame = std::cell::Cell::new(0u64);
+        let state = app.audio.state().unwrap();
+        let mut run = |app: &mut crate::app::PulseApp, beats: f64| {
+            let mut buffer = vec![0.0; 1024];
+            for _ in 0..((beats * 0.5 * 48_000.0) / 512.0).round() as usize {
+                let beat = state.position();
+                let playing = state.playing.load(Ordering::Relaxed);
+                engine.process(&mut buffer, 2);
+                let _ = markers.push(engine::Marker { frame: frame.get(), beat, playing });
+                for _ in 0..512 {
+                    let _ = samples.push(0.25);
+                }
+                frame.set(frame.get() + 512);
+                app.update_recording();
+            }
+        };
+        let mut record = |app: &mut crate::app::PulseApp, from: f64, beats: f64| {
+            app.audio.send(engine::Command::SetPosition(from));
+            run(app, 0.25);
+            app.transport(Transport::Record);
+            run(app, beats);
+            app.transport(Transport::Record);
+            run(app, 0.5);
+            if app.audio.is_playing() {
+                app.toggle_play();
+                run(app, 0.25);
+            }
+        };
+        let lane = |app: &crate::app::PulseApp| -> Vec<(f64, f64)> {
+            let mut lane: Vec<(f64, f64)> = app.project.tracks[voice].arrangement.iter().map(|c| (c.start, c.length)).collect();
+            lane.sort_by(|a, b| a.0.total_cmp(&b.0));
+            lane
+        };
+        record(&mut app, 4.0, 8.0);
+        assert_eq!(lane(&app), [(4.0, 8.0)], "{:?}", app.status);
+        // A phrase in the middle, punched in and out.
+        (app.project.loop_start, app.project.loop_end) = (6.0, 8.0);
+        (app.project.punch_in, app.project.punch_out) = (true, true);
+        app.sync_loop();
+        record(&mut app, 5.0, 5.0);
+        assert_eq!(lane(&app), [(4.0, 2.0), (6.0, 2.0), (8.0, 4.0)], "{:?}", app.status);
+        // No two clips of the track sound at once.
+        let sounding = lane(&app);
+        assert!(sounding.windows(2).all(|w| w[0].0 + w[0].1 <= w[1].0 + 1e-9));
+    }
+
     /// A take holds what was played from Record on, not an earlier pass over
     /// the same beats: listening to the stretch first and recording it right
     /// after, or pressing Record with the loop already going round.

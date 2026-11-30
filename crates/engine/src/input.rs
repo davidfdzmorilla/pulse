@@ -22,6 +22,17 @@ pub struct Marker {
     pub playing: bool,
 }
 
+/// Input that did not fit in the ring (nobody was taking it): `frames` from
+/// input frame `frame` on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Gap {
+    pub frame: u64,
+    pub frames: u64,
+}
+
+/// Gaps that can wait to be told.
+const GAPS: usize = 256;
+
 /// Keeps the input stream open; capture stops when this is dropped.
 pub struct AudioInput {
     _stream: cpal::Stream,
@@ -34,6 +45,8 @@ pub struct InputHandle {
     /// The same input mixed to one channel, for playing with the voice; taken once.
     pub voice: Option<VoiceInput>,
     pub markers: Consumer<Marker>,
+    /// What was lost of `samples`, each told before the input that follows it.
+    pub gaps: Consumer<Gap>,
     pub channels: usize,
     pub sample_rate: f32,
     pub device_name: String,
@@ -68,6 +81,7 @@ pub fn start_input_with(state: Arc<SharedState>, settings: &crate::audio::AudioS
 
     let (sample_tx, samples) = RingBuffer::new(RING_SECONDS * sample_rate as usize * channels);
     let (marker_tx, markers) = RingBuffer::new(RING_SECONDS * 1000);
+    let (gaps_tx, gaps) = RingBuffer::new(GAPS);
     let peak = Arc::new(AtomicU32::new(0));
     let latency = Arc::new(AtomicU64::new(0));
     // A second of input is plenty: the engine keeps only a block or two of it.
@@ -78,6 +92,8 @@ pub fn start_input_with(state: Arc<SharedState>, settings: &crate::audio::AudioS
         monitor: monitor_tx,
         voice: voice_tx,
         markers: marker_tx,
+        gaps: gaps_tx,
+        lost: None,
         state,
         peak: peak.clone(),
         latency: latency.clone(),
@@ -99,6 +115,7 @@ pub fn start_input_with(state: Arc<SharedState>, settings: &crate::audio::AudioS
             monitor: Some(MonitorInput::new(monitor_rx, channels, sample_rate)),
             voice: Some(VoiceInput { samples: voice_rx, sample_rate }),
             markers,
+            gaps,
             channels,
             sample_rate,
             device_name,
@@ -172,8 +189,10 @@ pub fn detached_input_with_voice(sample_rate: f32, channels: usize) -> (Producer
     let (markers_tx, markers) = RingBuffer::new(RING_SECONDS * 1000);
     let (_, monitor) = RingBuffer::new(1);
     let (voice_tx, voice) = RingBuffer::new(RING_SECONDS * sample_rate as usize);
+    let (_, gaps) = RingBuffer::new(1);
     let handle = InputHandle {
         samples,
+        gaps,
         monitor: Some(MonitorInput::new(monitor, channels, sample_rate)),
         voice: Some(VoiceInput { samples: voice, sample_rate }),
         markers,
@@ -186,11 +205,51 @@ pub fn detached_input_with_voice(sample_rate: f32, channels: usize) -> (Producer
     (samples_tx, markers_tx, voice_tx, handle)
 }
 
+/// An input with no device that goes through what a device's callback does:
+/// each [`FedInput::push`] is a callback with that block (tests).
+pub struct FedInput {
+    capture: Capture,
+}
+
+impl FedInput {
+    pub fn push(&mut self, block: &[f32]) {
+        self.capture.push(block, 0.0);
+    }
+}
+
+/// [`FedInput`] over `state`'s transport, holding `seconds` of input.
+pub fn fed_input(state: Arc<SharedState>, sample_rate: f32, channels: usize, seconds: usize) -> (FedInput, InputHandle) {
+    let (samples_tx, samples) = RingBuffer::new(seconds * sample_rate as usize * channels);
+    let (markers_tx, markers) = RingBuffer::new(seconds * 1000);
+    let (monitor_tx, monitor) = RingBuffer::new(1);
+    let (voice_tx, voice) = RingBuffer::new(1);
+    let (gaps_tx, gaps) = RingBuffer::new(GAPS);
+    let peak = Arc::new(AtomicU32::new(0));
+    let latency = Arc::new(AtomicU64::new(0));
+    let capture = Capture { samples: samples_tx, monitor: monitor_tx, voice: voice_tx, markers: markers_tx, gaps: gaps_tx, lost: None, state, peak: peak.clone(), latency: latency.clone(), channels, frame: 0 };
+    let handle = InputHandle {
+        samples,
+        monitor: Some(MonitorInput::new(monitor, channels, sample_rate)),
+        voice: Some(VoiceInput { samples: voice, sample_rate }),
+        markers,
+        gaps,
+        channels,
+        sample_rate,
+        device_name: "Sin dispositivo".into(),
+        peak,
+        latency,
+    };
+    (FedInput { capture }, handle)
+}
+
 struct Capture {
     samples: Producer<f32>,
     monitor: Producer<f32>,
     voice: Producer<f32>,
     markers: Producer<Marker>,
+    gaps: Producer<Gap>,
+    /// Input dropped since the last block that fit, not told yet.
+    lost: Option<Gap>,
     state: Arc<SharedState>,
     peak: Arc<AtomicU32>,
     latency: Arc<AtomicU64>,
@@ -212,12 +271,27 @@ impl Capture {
         let _ = self.markers.push(marker);
         let mut peak = 0f32;
         let channels = self.channels.max(1);
+        // A block goes in whole or not at all (a full ring means the UI
+        // stalled for RING_SECONDS), and what was dropped is told before the
+        // input that follows it: it stays on its frames.
+        let mut keep = self.samples.slots() >= data.len();
+        if let (true, Some(gap)) = (keep, self.lost) {
+            match self.gaps.push(gap) {
+                Ok(()) => self.lost = None,
+                Err(_) => keep = false,
+            }
+        }
+        if !keep {
+            let gap = self.lost.get_or_insert(Gap { frame: self.frame, frames: 0 });
+            gap.frames += (data.len() / channels) as u64;
+        }
         let (mut mixed, mut in_frame) = (0f32, 0);
         for &sample in data {
             let value = <f32 as FromSample<T>>::from_sample_(sample);
             peak = peak.max(value.abs());
-            // A full ring means the UI stalled for RING_SECONDS; dropping is all we can do.
-            let _ = self.samples.push(value);
+            if keep {
+                let _ = self.samples.push(value);
+            }
             // Full when nothing monitors (the engine drains it otherwise).
             let _ = self.monitor.push(value);
             mixed += value;

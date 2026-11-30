@@ -28,6 +28,16 @@ struct Safety {
     flushed: Instant,
 }
 
+/// What [`InputCapture::append`] writes to.
+struct Taken<'a> {
+    buffer: &'a mut Vec<f32>,
+    first_frame: &'a mut u64,
+    gaps: &'a mut Vec<engine::Gap>,
+    lost: &'a mut u64,
+    recording: bool,
+    channels: usize,
+}
+
 pub struct InputCapture {
     /// The stream (none for an input fed by hand).
     _input: Option<AudioInput>,
@@ -42,6 +52,10 @@ pub struct InputCapture {
     /// began at: a take never starts in what was heard before that.
     recording: bool,
     record_from: u64,
+    /// Input the ring dropped, not yet put where it belongs in `buffer`.
+    gaps: Vec<engine::Gap>,
+    /// Frames of it that fell in a recording, not told yet.
+    lost: u64,
 }
 
 impl InputCapture {
@@ -61,6 +75,8 @@ impl InputCapture {
             safety: None,
             recording: false,
             record_from: 0,
+            gaps: Vec::new(),
+            lost: 0,
         }
     }
 
@@ -106,10 +122,14 @@ impl InputCapture {
         }
         let available = self.handle.samples.slots();
         if let Ok(chunk) = self.handle.samples.read_chunk(available) {
+            // After the input: a gap is told before what follows it.
+            while let Ok(gap) = self.handle.gaps.pop() {
+                self.gaps.push(gap);
+            }
+            let mut taken = Taken { buffer: &mut self.buffer, first_frame: &mut self.first_frame, gaps: &mut self.gaps, lost: &mut self.lost, recording: self.recording, channels: self.handle.channels.max(1) };
             let (a, b) = chunk.as_slices();
-            self.buffer.extend_from_slice(a);
-            self.buffer.extend_from_slice(b);
-            Self::keep_safely(&mut self.safety, &[a, b]);
+            Self::append(&mut taken, &mut self.safety, a);
+            Self::append(&mut taken, &mut self.safety, b);
             chunk.commit_all();
         }
         self.level = self.handle.take_peak().max(self.level * 0.86);
@@ -126,6 +146,43 @@ impl InputCapture {
             let oldest = self.first_frame;
             self.markers.retain(|m| m.frame >= oldest);
         }
+    }
+
+    /// Input frames lost while recording since the last call (see
+    /// [`engine::Gap`]): silence in the take.
+    pub fn take_lost(&mut self) -> u64 {
+        std::mem::take(&mut self.lost)
+    }
+
+    /// Appends input as it came out of the ring, with what was lost before
+    /// it where it belongs: silence while recording (the take keeps its
+    /// frames); otherwise what was there is dropped, older than it by far.
+    fn append(taken: &mut Taken, safety: &mut Option<Safety>, part: &[f32]) {
+        let channels = taken.channels as u64;
+        let mut part = part;
+        loop {
+            let at = *taken.first_frame * channels + taken.buffer.len() as u64;
+            let Some(&gap) = taken.gaps.first() else { break };
+            let until = (gap.frame * channels).saturating_sub(at) as usize;
+            if until > part.len() {
+                break;
+            }
+            taken.buffer.extend_from_slice(&part[..until]);
+            Self::keep_safely(safety, &[&part[..until]]);
+            part = &part[until..];
+            taken.gaps.remove(0);
+            if taken.recording {
+                let silence = vec![0.0; (gap.frames * channels) as usize];
+                taken.buffer.extend_from_slice(&silence);
+                Self::keep_safely(safety, &[&silence]);
+                *taken.lost += gap.frames;
+            } else {
+                taken.buffer.clear();
+                *taken.first_frame = gap.frame + gap.frames;
+            }
+        }
+        taken.buffer.extend_from_slice(part);
+        Self::keep_safely(safety, &[part]);
     }
 
     /// Starts copying the input to a file in `dir` (see [`Safety`]), with the
@@ -264,6 +321,52 @@ mod tests {
 
     fn marker(frame: u64, beat: f64) -> Marker {
         Marker { frame, beat, playing: true }
+    }
+
+    /// Pulse not attending to the input for longer than its ring holds (its
+    /// window hidden, a dialog open): what did not fit is lost, and what comes
+    /// after stays on the frames it was played on. It slid back by what was
+    /// lost, for good: every take from then on came out early by that much.
+    #[test]
+    fn input_lost_while_nobody_took_it_does_not_move_what_comes_after() {
+        let (_audio, _engine) = crate::app::Audio::detached();
+        let state = _audio.state().unwrap();
+        // Two seconds of ring at 1 kHz; each sample is its frame's number.
+        let (mut input, handle) = engine::fed_input(state, 1000.0, 1, 2);
+        let mut capture = InputCapture::with_handle(None, handle);
+        let mut frame = 0u32;
+        let mut feed = |blocks: usize| {
+            for _ in 0..blocks {
+                let block: Vec<f32> = (frame..frame + 100).map(|f| f as f32).collect();
+                input.push(&block);
+                frame += 100;
+            }
+        };
+        feed(5);
+        capture.pump(true);
+        // Five seconds with nobody taking it: three do not fit.
+        feed(50);
+        capture.pump(true);
+        feed(5);
+        capture.pump(true);
+        for at in [0u64, 400, 5600, 5999] {
+            assert_eq!(capture.extract(at, 1).0[0], at as f32, "frame {at}");
+        }
+        // The hole is silence, and it is told.
+        assert_eq!(capture.extract(4000, 1).0[0], 0.0);
+        assert!(capture.take_lost() >= 2900);
+        assert_eq!(capture.take_lost(), 0);
+        // Not recording, nothing is missing from a take: only the last of it
+        // is kept anyway, on its frames.
+        capture.pump(false);
+        feed(50);
+        capture.pump(false);
+        feed(5);
+        capture.pump(false);
+        assert_eq!(capture.take_lost(), 0);
+        for at in [11_000u64, 11_499] {
+            assert_eq!(capture.extract(at, 1).0[0], at as f32, "frame {at}");
+        }
     }
 
     #[test]

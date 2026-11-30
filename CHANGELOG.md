@@ -182,6 +182,12 @@ still in `0.x`, so any release may change things.
 
 ### Fixed
 
+- Audio input Pulse could not attend to for more than 30 seconds (its
+  window frozen or not drawing): what did not fit is lost, as before, but
+  what comes after stays where it was played. It slid back by what was
+  lost, for good, so every take from then on came out early by that much.
+  Inside a take the hole is silence, and the status line says how long it
+  is.
 - Disarming an audio track in the middle of an Arrangement take keeps what
   it had recorded up to there, and the other armed tracks go on recording.
   Its take was lost without a word.

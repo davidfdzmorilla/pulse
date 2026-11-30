@@ -1482,6 +1482,9 @@ fn render_audio_clip_edges(
     // starts where its sound does (a frozen track) plays its first hit
     // untouched from the file's start; the next laps of a loop fade in as always.
     let clean_start = clip.hard_start && clip.file_seconds(first_beat) <= 0.0;
+    // Only while it still plays its whole file: cut shorter or started
+    // further in, its end no longer runs into its start.
+    let seamless = clip.seamless && clip.file_seconds(first_beat) <= 0.0 && (clip.file_seconds(first_beat + clip.length) - sample.duration() as f64).abs() < EDGE_FADE;
     // Unwarped, the file plays at its own speed: with the tempo automated, how
     // far into it is the time since the lap began (the tempo map's), then one
     // output sample's time per sample. (lap start beat, seconds there, frame)
@@ -1516,8 +1519,10 @@ fn render_audio_clip_edges(
             envelope = if raw { 1.0 } else { (fade_in.clamp(0.0, 1.0) * fade_out.clamp(0.0, 1.0)) as f32 };
         } else {
             local = (b - origin).rem_euclid(clip.length);
-            let remaining = (clip.length - local).min(limit - b);
-            let fade_in = if clean_start && b - origin < clip.length { 1.0 } else { (local / fade).min(1.0) };
+            // A lap that runs into the next has no edge there, past the first.
+            let turned = seamless && b - origin >= clip.length;
+            let remaining = if seamless { limit - b } else { (clip.length - local).min(limit - b) };
+            let fade_in = if turned || (clean_start && b - origin < clip.length) { 1.0 } else { (local / fade).min(1.0) };
             envelope = (fade_in * (remaining / fade).min(1.0)) as f32;
         }
         // Its own fades: at its edges as placed, or on every lap when it loops
@@ -5158,7 +5163,7 @@ mod tests {
     }
 
     fn audio_clip(warp: WarpMode) -> AudioClip {
-        AudioClip { aligned: true, clean: true, hard_start: false, fades: Default::default(),
+        AudioClip { aligned: true, clean: true, hard_start: false, seamless: false, fades: Default::default(),
             envelopes: Vec::new(),
             name: "sine".into(),
             color: [0, 0, 0],
@@ -5242,7 +5247,7 @@ mod tests {
         assert!((heard(false, 20_000.0, 0.5) + 8.4).abs() < 0.2, "before: {}", heard(false, 20_000.0, 0.5));
         // On the grid: the file itself.
         let file = tone(1_234.0, 48_000.0, 3.0);
-        let clip = AudioClip { aligned: true, clean: true, hard_start: true, length: 8.0, ..audio_clip(WarpMode::Off) };
+        let clip = AudioClip { aligned: true, clean: true, hard_start: true, seamless: false, length: 8.0, ..audio_clip(WarpMode::Off) };
         let (left, _) = render_audio(&clip, &file, 4.0, 120.0, 48_000.0);
         assert_eq!(left[..90_000], file.left[..90_000]);
         // Re-Pitch at twice its tempo: 15 kHz in the file would be 30 kHz, which a
@@ -5353,7 +5358,7 @@ mod tests {
         let power = |x: &[f32]| x[..144].iter().map(|v| (*v as f64).powi(2)).sum::<f64>();
         for (aligned, whole) in [(true, true), (false, false)] {
             for tempo in [140.0, 100.0, 87.3] {
-                let clip = AudioClip { aligned, hard_start: true, length: 4.0, ..audio_clip(WarpMode::Stretch) };
+                let clip = AudioClip { aligned, hard_start: true, seamless: false, length: 4.0, ..audio_clip(WarpMode::Stretch) };
                 let (left, _) = render_audio(&clip, &file, 4.0, tempo, 48_000.0);
                 let first = 10.0 * (power(&left) / power(&hit)).log10();
                 assert_eq!(first.abs() < 0.1, whole, "{tempo} BPM, aligned {aligned}: {first:.1} dB");
@@ -6710,7 +6715,7 @@ mod tests {
         use crate::model::Fades;
         let rate = 48_000.0;
         let sample = Sample::from_channels(vec![0.5; 48_000 * 8], vec![0.5; 48_000 * 8], rate);
-        let mut clip = AudioClip { aligned: true, clean: true, hard_start: false, fades: Fades::new(1.0, 2.0), name: "c".into(), color: [0; 3], sample: String::new(), length: 8.0, offset: 0.0, warp: WarpMode::Off, original_bpm: 120.0, gain_db: 0.0, transpose: 0.0, envelopes: Vec::new(), warp_markers: Vec::new(), takes: Vec::new(), key: None, muted: false };
+        let mut clip = AudioClip { aligned: true, clean: true, hard_start: false, seamless: false, fades: Fades::new(1.0, 2.0), name: "c".into(), color: [0; 3], sample: String::new(), length: 8.0, offset: 0.0, warp: WarpMode::Off, original_bpm: 120.0, gain_db: 0.0, transpose: 0.0, envelopes: Vec::new(), warp_markers: Vec::new(), takes: Vec::new(), key: None, muted: false };
         // 120 BPM: a beat is 24 000 frames.
         let (left, _) = render_audio(&clip, &sample, 8.0, 120.0, rate);
         let at = |beat: f64| left[(beat * 24_000.0) as usize];

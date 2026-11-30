@@ -51,8 +51,8 @@ impl SessionCapture {
 }
 
 /// Makes room on `lane` from `from` to `to`: clips there are cut at its edges
-/// and what was inside goes (the session recorded over it, as in Live).
-fn clear(lane: &mut Vec<ArrangementClip>, from: f64, to: f64, tempo: f64) {
+/// and what was inside goes (the session, or a take, recorded over it, as in Live).
+pub(crate) fn clear(lane: &mut Vec<ArrangementClip>, from: f64, to: f64, tempo: f64) {
     let mut kept = Vec::new();
     for clip in lane.drain(..) {
         if clip.end() <= from + 1e-9 || clip.start >= to - 1e-9 {

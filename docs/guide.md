@@ -599,6 +599,7 @@ Next to the record button, choose **No count-in**, **Count-in 1 bar**, **Count-i
 
 - Choose the input in **Settings › Input (audio recording)**. It opens when you arm an audio track.
 - Recordings are WAV files in `Samples/Grabaciones`, inside the project folder. If you haven't saved the project yet, they go to `Sin guardar/Grabaciones` and are moved when you save.
+- In the Arrangement, the take replaces what was in its stretch of the track: the clips under it are cut at its edges. The file of what was there stays in the folder, and {⌘Z} brings it back.
 
 > Warning: the first time, macOS asks for permission to use the microphone. On Windows, if nothing gets recorded, check **Settings › Privacy & security › Microphone** and turn on "Let desktop apps access your microphone".
 

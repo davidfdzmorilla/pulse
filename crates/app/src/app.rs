@@ -2546,7 +2546,12 @@ impl PulseApp {
                             Clip::Audio(a) => a.takes.len(),
                             Clip::Midi(_) => 0,
                         };
+                        let tempo = self.project.tempo;
                         let lane = &mut self.project.tracks[track].arrangement;
+                        // The take goes over what was there: it would sound under it.
+                        for clip in &clips {
+                            crate::session_rec::clear(lane, clip.start, clip.end(), tempo);
+                        }
                         lane.extend(clips);
                         let index = lane.len() - 1;
                         self.sync_arrangement(track);

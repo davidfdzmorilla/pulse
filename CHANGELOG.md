@@ -182,6 +182,10 @@ still in `0.x`, so any release may change things.
 
 ### Fixed
 
+- Reversing a loop that follows the project's key: the new clip is in the
+  key it was played in and goes on following from there. It kept the old
+  file's key, so the next time the loops were put in key (another loop
+  added, the key changed) it was transposed a second time, out of key.
 - Disarming an audio track in the middle of an Arrangement take keeps what
   it had recorded up to there, and the other armed tracks go on recording.
   Its take was lost without a word.

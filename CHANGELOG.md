@@ -182,6 +182,9 @@ still in `0.x`, so any release may change things.
 
 ### Fixed
 
+- **Detect tempo** on a piece of a clip (split, or with its start moved in)
+  keeps what it plays. It became the whole file again, from its start: the
+  second half of a song played the first, and ran over what came after it.
 - Disarming an audio track in the middle of an Arrangement take keeps what
   it had recorded up to there, and the other armed tracks go on recording.
   Its take was lost without a word.

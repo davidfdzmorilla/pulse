@@ -110,6 +110,24 @@ pub fn warped(clip: &AudioClip, grid: &Grid, duration: f64) -> AudioClip {
     new
 }
 
+/// [`warped`] for a clip that plays `beats` at the project's `tempo`, and
+/// whether it is a piece: one that plays only a stretch of its file (a piece
+/// of a split clip, one whose start was moved in) goes on playing that
+/// stretch; the whole file, as [`warped`] lays it out.
+pub fn warped_span(clip: &AudioClip, beats: f64, tempo: f64, grid: &Grid, duration: f64) -> (AudioClip, bool) {
+    let whole = warped(clip, grid, duration);
+    // Close enough to its ends to be the file as it came.
+    const WHOLE: f64 = 0.05;
+    // (Up to where the whole clip ends: the bar line past the file's end.)
+    let end = whole.source_seconds(whole.length, tempo);
+    let (from, to) = (clip.source_seconds(0.0, tempo), clip.source_seconds(beats, tempo).min(end));
+    if from <= WHOLE && to >= duration - WHOLE {
+        return (whole, false);
+    }
+    let length = (whole.file_beat(to) - whole.file_beat(from)).max(0.25);
+    (AudioClip { offset: from, length, ..whole }, true)
+}
+
 impl PulseApp {
     /// Finds the tempo of the audio clips' file and sets them to follow the
     /// project's (in the background; at once if the file was analysed before).
@@ -191,7 +209,11 @@ impl PulseApp {
             if audio.sample != path {
                 continue;
             }
-            let mut new = warped(&audio, &grid, duration);
+            let played = match clip {
+                ClipRef::Session { .. } => audio.length,
+                ClipRef::Arrangement { track, index } => self.project.tracks[track].arrangement[index].length.min(audio.length),
+            };
+            let (mut new, piece) = warped_span(&audio, played, self.project.tempo, &grid, duration);
             if drum_loop && new.warp == WarpMode::Stretch {
                 new.warp = WarpMode::Beats;
             }
@@ -203,7 +225,8 @@ impl PulseApp {
                     // Its length on the timeline follows, unless the user changed it;
                     // the clips placed right after it (files imported together) move
                     // with its end, so there are no gaps or overlaps.
-                    if (placed.length - audio.length).abs() < 1e-9 {
+                    // (A piece is as long as what it plays.)
+                    if piece || (placed.length - audio.length).abs() < 1e-9 {
                         let old_end = placed.end();
                         placed.length = new.length;
                         let shift = placed.end() - old_end;
@@ -431,6 +454,49 @@ mod tests {
         assert!(!app.tempo.busy());
         let Clip::Audio(again) = &app.project.tracks[track].arrangement[1].clip else { panic!() };
         assert_eq!(again.warp, WarpMode::Stretch);
+    }
+
+    /// «Detectar tempo» on a piece of a clip (split, or its start moved in):
+    /// it goes on playing its stretch of the file. It became the whole file
+    /// again, from its start: the second half of a song played the first.
+    #[test]
+    fn detecting_the_tempo_of_a_piece_keeps_what_it_plays() {
+        let song = crate::test_audio::demo_song();
+        let mut app = PulseApp::headless(Project::demo());
+        app.project.tempo = 100.0;
+        app.view = crate::app::View::Arrangement;
+        let track = app.add_audio_track().unwrap();
+        app.add_samples(vec![song], Placement::Arrangement { track, start: 8.0 });
+        let ctx = eframe::egui::Context::default();
+        crate::test_audio::wait_for("el análisis del tempo", 600, || {
+            if !(app.tempo.busy()) {
+                return true;
+            }
+            app.follow_tempo(&ctx);
+            false
+        });
+        assert!(app.split_clip_at(track, 0, 24.0));
+        // (start, length, file seconds where it starts and ends)
+        let pieces = |app: &PulseApp| -> Vec<(f64, f64, f64, f64)> {
+            let mut lane: Vec<_> = app.project.tracks[track].arrangement.iter().map(|p| {
+                let Clip::Audio(a) = &p.clip else { panic!() };
+                (p.start, p.length, a.source_seconds(0.0, 100.0), a.source_seconds(p.length, 100.0))
+            }).collect();
+            lane.sort_by(|a, b| a.0.total_cmp(&b.0));
+            lane
+        };
+        let before = pieces(&app);
+        assert_eq!(before.len(), 2);
+        assert!((before[1].2 - 8.0).abs() < 1e-6, "16 beats at 120 BPM into the file: {before:?}");
+        let second = app.project.tracks[track].arrangement.iter().position(|p| p.start == 24.0).unwrap();
+        app.detect_tempo(vec![ClipRef::Arrangement { track, index: second }], true);
+        assert!(!app.tempo.busy(), "known already");
+        let after = pieces(&app);
+        for (b, a) in before.iter().zip(&after) {
+            for (x, y) in [(b.0, a.0), (b.1, a.1), (b.2, a.2), (b.3, a.3)] {
+                assert!((x - y).abs() < 1e-6, "{before:?} became {after:?}");
+            }
+        }
     }
 
     /// Heard, not just set: the project at 100 BPM with the song warped, rendered

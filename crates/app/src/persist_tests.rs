@@ -912,6 +912,32 @@ fn undo_after_the_first_save_keeps_the_recordings() {
     assert!(crate::library::missing_files(&Project::load(&file).unwrap()).is_empty());
 }
 
+/// A recording copied before the project is saved the first time, pasted
+/// after: the copy points at the file where the save took it. It kept the
+/// path in «Sin guardar», where the file no longer is: a silent clip.
+#[test]
+fn a_clip_copied_before_the_first_save_is_pasted_with_its_file() {
+    let dir = fresh("copy-first-save");
+    let take = crate::library::root().join(crate::library::UNSAVED).join(format!("copiar-{}", std::process::id())).join(crate::library::RECORDINGS).join("Toma copiar.wav");
+    write_wav(&take, 1.0, 220.0);
+    let mut app = PulseApp::headless(Project::empty());
+    app.project.tracks[0] = Track::new_audio("Voz", [1, 2, 3]);
+    app.project.tracks[0].arrangement.push(ArrangementClip { start: 0.0, length: 2.0, clip: Clip::Audio(audio_clip(&take, 2.0, WarpMode::Off)) });
+    app.commit_history();
+    app.view = crate::app::View::Arrangement;
+    app.select_clip(crate::app::ClipRef::Arrangement { track: 0, index: 0 });
+    app.copy_clips();
+    app.save_to_path(&dir.join("Tema/Tema.pulse"));
+    assert!(!take.exists(), "moved into the project's folder");
+    app.paste_clips_at(0, 8.0);
+    let lane = &app.project.tracks[0].arrangement;
+    assert_eq!(lane.len(), 2, "{:?}", app.status);
+    for placed in lane {
+        let Clip::Audio(a) = &placed.clip else { unreachable!() };
+        assert!(Path::new(&a.sample).is_file(), "the clip at beat {} points at {}", placed.start, a.sample);
+    }
+}
+
 /// A path that only looks as if it were in «Sin guardar» (`..` out of it) is
 /// copied into the project, never moved out of the user's folder.
 #[test]

@@ -2048,6 +2048,15 @@ impl PulseApp {
             self.status = Some(tr("Un grupo no graba: arma las pistas que tiene dentro").into());
             return;
         }
+        // Disarmed in the middle of a take: the track keeps what it has
+        // recorded so far (it would be lost: the take's end skips it).
+        if self.project.tracks[track].armed && self.project.tracks[track].is_audio() {
+            let passes = self.recorder.passes_so_far(self.project.punch());
+            if !passes.is_empty() {
+                let looped = self.project.loop_enabled.then_some((self.project.loop_start, self.project.loop_end));
+                self.land_audio_take(track, &passes, looped);
+            }
+        }
         let t = &mut self.project.tracks[track];
         t.armed = !t.armed;
         let (armed, audio) = (t.armed, t.is_audio());
@@ -2537,38 +2546,44 @@ impl PulseApp {
                         .filter(|&t| self.project.tracks[t].armed && self.project.tracks[t].is_audio())
                         .collect();
                     for track in tracks {
-                        let clips = match looped {
-                            Some(region) if passes.len() > 1 => self.loop_takes(track, &passes, region),
-                            _ => self.stretch_takes(track, &passes),
-                        };
-                        let Some(last) = clips.last() else { continue };
-                        let takes = match &last.clip {
-                            Clip::Audio(a) => a.takes.len(),
-                            Clip::Midi(_) => 0,
-                        };
-                        let tempo = self.project.tempo;
-                        let lane = &mut self.project.tracks[track].arrangement;
-                        // The take goes over what was there: it would sound under it.
-                        for clip in &clips {
-                            crate::session_rec::clear(lane, clip.start, clip.end(), tempo);
-                        }
-                        lane.extend(clips);
-                        let index = lane.len() - 1;
-                        self.sync_arrangement(track);
-                        self.select_clip(ClipRef::Arrangement { track, index });
-                        if takes > 1 {
-                            self.arrangement.takes.insert(track);
-                        }
-                        self.status = Some(if takes > 1 {
-                            fill(tr("{} tomas grabadas en el loop: arrastra en sus filas para quedarte con lo mejor de cada una"), &[&takes])
-                        } else {
-                            fill(tr("Toma de audio guardada en {}"), &[&self.recordings_dir().display()])
-                        });
+                        self.land_audio_take(track, &passes, looped);
                     }
                 }
                 Finished::Cancelled => {}
             }
         }
+    }
+
+    /// Puts what an audio track recorded over `passes` of the Arrangement on
+    /// its lane, one clip per stretch (a clip with its takes over the loop).
+    fn land_audio_take(&mut self, track: usize, passes: &[(f64, f64)], looped: Option<(f64, f64)>) {
+        let clips = match looped {
+            Some(region) if passes.len() > 1 => self.loop_takes(track, passes, region),
+            _ => self.stretch_takes(track, passes),
+        };
+        let Some(last) = clips.last() else { return };
+        let takes = match &last.clip {
+            Clip::Audio(a) => a.takes.len(),
+            Clip::Midi(_) => 0,
+        };
+        let tempo = self.project.tempo;
+        let lane = &mut self.project.tracks[track].arrangement;
+        // The take goes over what was there: it would sound under it.
+        for clip in &clips {
+            crate::session_rec::clear(lane, clip.start, clip.end(), tempo);
+        }
+        lane.extend(clips);
+        let index = lane.len() - 1;
+        self.sync_arrangement(track);
+        self.select_clip(ClipRef::Arrangement { track, index });
+        if takes > 1 {
+            self.arrangement.takes.insert(track);
+        }
+        self.status = Some(if takes > 1 {
+            fill(tr("{} tomas grabadas en el loop: arrastra en sus filas para quedarte con lo mejor de cada una"), &[&takes])
+        } else {
+            fill(tr("Toma de audio guardada en {}"), &[&self.recordings_dir().display()])
+        });
     }
 
     pub fn toggle_play(&mut self) {

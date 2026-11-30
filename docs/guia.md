@@ -599,6 +599,7 @@ Junto al botón de grabar elige **Sin cuenta**, **Cuenta 1 c.**, **Cuenta 2 c.**
 - La entrada se elige en **Ajustes › Entrada (grabar audio)**. Se abre al armar una pista de audio.
 - Las grabaciones son archivos WAV en `Samples/Grabaciones`, dentro de la carpeta del proyecto. Si aún no lo has guardado, van a `Sin guardar/Grabaciones` y se mueven al guardar.
 - En el Arrangement, la toma sustituye lo que hubiera en su tramo de la pista: los clips de debajo se recortan por sus bordes. El archivo de lo que había sigue en la carpeta, y {⌘Z} lo devuelve.
+- Si desarmas una pista a mitad de una toma, se queda con lo que llevaba grabado hasta ahí y las demás pistas armadas siguen grabando.
 
 > Atención: la primera vez, macOS pide permiso para usar el micrófono. En Windows, si no se graba nada, mira **Configuración › Privacidad y seguridad › Micrófono** y activa «Permitir que las aplicaciones de escritorio accedan al micrófono».
 

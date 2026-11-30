@@ -182,6 +182,9 @@ still in `0.x`, so any release may change things.
 
 ### Fixed
 
+- Disarming an audio track in the middle of an Arrangement take keeps what
+  it had recorded up to there, and the other armed tracks go on recording.
+  Its take was lost without a word.
 - Recording audio in the Arrangement over a clip that was already there
   replaces it over the take's stretch (the clips under it are cut at its
   edges), so a punch-in redoes a phrase. The old clip stayed whole under

@@ -98,7 +98,22 @@ fn local_notes(notes: &[RecordedNote], start: f64, length: f64) -> Vec<Note> {
     local
 }
 
+/// Only what was played between the punch-in and the punch-out.
+fn punched(passes: &[(f64, f64)], punch: (Option<f64>, Option<f64>)) -> Vec<(f64, f64)> {
+    let (punch_in, punch_out) = (punch.0.unwrap_or(f64::NEG_INFINITY), punch.1.unwrap_or(f64::INFINITY));
+    passes.iter().map(|&(from, to)| (from.max(punch_in), to.min(punch_out))).filter(|(from, to)| to - from > 1e-6).collect()
+}
+
 impl Recorder {
+    /// The spans the arrangement take going on would record if it ended now
+    /// (none before the engine has started it).
+    pub fn passes_so_far(&self, punch: (Option<f64>, Option<f64>)) -> Vec<(f64, f64)> {
+        let Some(take) = self.arrangement.as_ref().filter(|t| t.seen) else { return Vec::new() };
+        let mut passes = take.passes.clone();
+        passes.push((take.pass_start, take.last_position.max(take.pass_start)));
+        punched(&passes, punch)
+    }
+
     pub fn start_session(&mut self, track: usize, slot: usize) {
         self.session.retain(|t| t.track != track);
         self.session.push(SessionTake { track, slot, start: None, seen: false, waited: 0, stop_at: None, last_position: 0.0, notes: Vec::new(), controls: Vec::new() });
@@ -234,8 +249,7 @@ impl Recorder {
                 take.passes.push((take.pass_start, take.last_position));
                 let wrapped = take.passes.len() > 1;
                 let (punch_in, punch_out) = (punch.0.unwrap_or(f64::NEG_INFINITY), punch.1.unwrap_or(f64::INFINITY));
-                // Only what was played between the punch-in and the punch-out.
-                let passes: Vec<(f64, f64)> = take.passes.iter().map(|&(from, to)| (from.max(punch_in), to.min(punch_out))).filter(|(from, to)| to - from > 1e-6).collect();
+                let passes = punched(&take.passes, punch);
                 finished.push(Finished::ArrangementEnded { passes });
                 // Looped, the notes of every pass land in the loop (overdubbed).
                 let start = match looped {
@@ -1225,6 +1239,75 @@ mod tests {
         // No two clips of the track sound at once.
         let sounding = lane(&app);
         assert!(sounding.windows(2).all(|w| w[0].0 + w[0].1 <= w[1].0 + 1e-9));
+    }
+
+    /// Disarming an audio track in the middle of a take keeps what it had
+    /// recorded until then; the tracks still armed go on to the end. Its take
+    /// was lost without a word: the end of the take only saw the armed ones.
+    #[test]
+    fn disarming_an_audio_track_in_the_middle_of_a_take_keeps_it_so_far() {
+        use crate::midi_map::Transport;
+        let mut app = crate::app::PulseApp::headless(crate::project::Project::demo());
+        let (audio, mut engine) = crate::app::Audio::detached();
+        app.audio = audio;
+        for track in &mut app.project.tracks {
+            track.armed = false;
+            track.arrangement.clear();
+        }
+        for name in ["Voz", "Guitarra"] {
+            app.project.tracks.push(crate::project::Track::new_audio(name, [0, 0, 0]));
+            app.project.tracks.last_mut().unwrap().monitor = crate::project::Monitor::Off;
+        }
+        let (voice, guitar) = (app.project.tracks.len() - 2, app.project.tracks.len() - 1);
+        app.project.tempo = 120.0;
+        app.project.loop_enabled = false;
+        app.sync_all();
+        app.sync_loop();
+        let (mut samples, mut markers, handle) = engine::detached_input(48_000.0, 1);
+        app.capture = Some(crate::capture::InputCapture::with_handle(None, handle));
+        app.toggle_arm(voice);
+        app.toggle_arm(guitar);
+        let mut frame = 0u64;
+        let state = app.audio.state().unwrap();
+        let mut run = |app: &mut crate::app::PulseApp, beats: f64| {
+            let mut buffer = vec![0.0; 1024];
+            for _ in 0..((beats * 0.5 * 48_000.0) / 512.0).round() as usize {
+                let beat = state.position();
+                let playing = state.playing.load(Ordering::Relaxed);
+                engine.process(&mut buffer, 2);
+                let _ = markers.push(engine::Marker { frame, beat, playing });
+                for _ in 0..512 {
+                    let _ = samples.push(0.25);
+                }
+                frame += 512;
+                app.update_recording();
+            }
+        };
+        app.audio.send(engine::Command::SetPosition(4.0));
+        run(&mut app, 0.25);
+        app.transport(Transport::Record);
+        run(&mut app, 4.0);
+        app.toggle_arm(voice);
+        assert!(!app.project.tracks[voice].armed);
+        run(&mut app, 4.0);
+        app.transport(Transport::Record);
+        run(&mut app, 0.5);
+        let lane = |track: usize| -> Vec<(f64, f64)> { app.project.tracks[track].arrangement.iter().map(|c| (c.start, c.length)).collect() };
+        let (kept, whole) = (lane(voice), lane(guitar));
+        assert_eq!(kept.len(), 1, "{kept:?} {:?}", app.status);
+        assert!(kept[0].0 == 4.0 && (kept[0].1 - 4.0).abs() < 0.1, "{kept:?}");
+        assert_eq!(whole.len(), 1, "{whole:?} {:?}", app.status);
+        assert!(whole[0].0 == 4.0 && (whole[0].1 - 8.0).abs() < 0.1, "{whole:?}");
+        // What it kept is what was played, not silence.
+        let engine::model::Clip::Audio(clip) = &app.project.tracks[voice].arrangement[0].clip else { panic!("an audio clip") };
+        let file = app.samples.get(&clip.sample);
+        assert!((file.duration() - 2.0).abs() < 0.05, "{:.3} s", file.duration());
+        assert!((file.read(48_000.0).0 - 0.25).abs() < 1e-3);
+        for track in [voice, guitar] {
+            if let engine::model::Clip::Audio(clip) = &app.project.tracks[track].arrangement[0].clip {
+                let _ = std::fs::remove_file(&clip.sample);
+            }
+        }
     }
 
     /// A take holds what was played from Record on, not an earlier pass over

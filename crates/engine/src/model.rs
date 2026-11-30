@@ -2634,11 +2634,16 @@ pub struct TunerParams {
     pub amount: f32,
     #[serde(default)]
     pub scale: TunerScale,
+    /// It waits for a voice coming in to fill what it hears before choosing
+    /// its note: the nearest, always. Without it (a Tuner made before this),
+    /// as it was: one neighbour or the other by how the voice came in.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub settled: bool,
 }
 
 impl Default for TunerParams {
     fn default() -> Self {
-        Self { speed_ms: 20.0, humanize: 0.0, amount: 1.0, scale: TunerScale::Project }
+        Self { speed_ms: 20.0, humanize: 0.0, amount: 1.0, scale: TunerScale::Project, settled: true }
     }
 }
 

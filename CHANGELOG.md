@@ -191,6 +191,11 @@ still in `0.x`, so any release may change things.
   lost, for good, so every take from then on came out early by that much.
   Inside a take the hole is silence, and the status line says how long it
   is.
+- Tuner: a voice coming in after a silence (a breath, the transport
+  stopped) goes to the note of the scale it is nearest. Between two notes,
+  it went to one or the other by where in its wave it came in, and stayed
+  there for the whole note. Tuners in projects saved before play as they
+  did.
 - Disarming an audio track in the middle of an Arrangement take keeps what
   it had recorded up to there, and the other armed tracks go on recording.
   Its take was lost without a word.

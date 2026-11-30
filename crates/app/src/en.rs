@@ -2995,6 +2995,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Un grupo no graba: arma las pistas que tiene dentro", "A group doesn't record: arm the tracks inside it"),
     ("Entrada de audio: {}", "Audio input: {}"),
     ("No se pudo abrir la entrada de audio: {}", "Couldn't open the audio input: {}"),
+    ("Pulse estuvo demasiado tiempo sin atender la entrada de audio: faltan {} s en la toma (quedan en silencio)", "Pulse went too long without attending to the audio input: {} s are missing from the take (left as silence)"),
     ("No se pudo guardar la toma: la grabación entera queda en {}", "Couldn't save the take: the whole recording is kept in {}"),
     ("Suena la toma {}", "Take {} plays"),
     ("Selecciona una pista (o ármala con su botón ●) para grabar en ella", "Select a track (or arm it with its ● button) to record onto it"),

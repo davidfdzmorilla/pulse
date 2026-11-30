@@ -2146,6 +2146,11 @@ impl PulseApp {
                 _ => {}
             }
             capture.pump(keep_all);
+            let lost = capture.take_lost();
+            if lost > 0 {
+                let seconds = format!("{:.1}", lost as f64 / capture.sample_rate() as f64);
+                self.status = Some(fill(tr("Pulse estuvo demasiado tiempo sin atender la entrada de audio: faltan {} s en la toma (quedan en silencio)"), &[&seconds]));
+            }
         }
     }
 

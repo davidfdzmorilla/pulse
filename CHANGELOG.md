@@ -209,6 +209,9 @@ still in `0.x`, so any release may change things.
   with its end cut off or silent (at 150 BPM over a base of 120, four
   beats in it played what was sung a beat later). Where the tempo moves
   during the take, the clip gets warp markers for it.
+- **Detect tempo** on a piece of a clip (split, or with its start moved in)
+  keeps what it plays. It became the whole file again, from its start: the
+  second half of a song played the first, and ran over what came after it.
 - Recording audio over the Arrangement: moving the playhead in the middle
   of a take (a click on the ruler, a locator, a chord) keeps what was
   played where it was played and goes on in another clip where the

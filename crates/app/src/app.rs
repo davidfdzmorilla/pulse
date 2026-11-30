@@ -2931,6 +2931,16 @@ impl PulseApp {
                     // Not a step of its own: every state to undo to points at the
                     // files where they are now (the moved ones are gone from before).
                     self.history.rewrite(|p| crate::library::rename_files(p, &renamed));
+                    // And the copied clips: pasted, they play from there too.
+                    for item in self.clip_clipboard.iter_mut().flat_map(|board| &mut board.items) {
+                        if let Clip::Audio(audio) = &mut item.clip {
+                            for file in std::iter::once(&mut audio.sample).chain(&mut audio.takes) {
+                                if let Some(new) = renamed.get(file.as_str()) {
+                                    *file = new.clone();
+                                }
+                            }
+                        }
+                    }
                     self.sync_all();
                 }
                 Some(collected)

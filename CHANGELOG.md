@@ -182,13 +182,19 @@ still in `0.x`, so any release may change things.
 
 ### Fixed
 
+- Audio input Pulse could not attend to for more than 30 seconds (its
+  window frozen or not drawing): what did not fit is lost, as before, but
+  what comes after stays where it was played. It slid back by what was
+  lost, for good, so every take from then on came out early by that much.
+  Inside a take the hole is silence, and the status line says how long it
+  is.
+- Disarming an audio track in the middle of an Arrangement take keeps what
+  it had recorded up to there, and the other armed tracks go on recording.
+  Its take was lost without a word.
 - A frozen Session clip goes round as what it was frozen from did: a sound
   that rings across the loop's end (a reverb's tail, a long release) keeps
   ringing. Each lap faded out and in again, a 6 ms hole in it. Tracks
   frozen before play as they did until they are frozen again.
-- Disarming an audio track in the middle of an Arrangement take keeps what
-  it had recorded up to there, and the other armed tracks go on recording.
-  Its take was lost without a word.
 - Recording audio in the Arrangement over a clip that was already there
   replaces it over the take's stretch (the clips under it are cut at its
   edges), so a punch-in redoes a phrase. The old clip stayed whole under

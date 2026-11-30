@@ -293,7 +293,7 @@ impl PulseApp {
         // them as they are. A song that changes tempo was rendered following it:
         // warp markers on every beat put each beat where it was rendered, and
         // Re-Pitch plays it as it is (at 1:1).
-        let clip = |name: String, sample: String, length: f64, envelopes: Vec<AutomationLane>, warp: WarpMode| AudioClip { aligned: true, clean: true, hard_start: false, fades: Default::default(),
+        let clip = |name: String, sample: String, length: f64, envelopes: Vec<AutomationLane>, warp: WarpMode| AudioClip { aligned: true, clean: true, hard_start: false, seamless: false, fades: Default::default(),
             name,
             color,
             sample,
@@ -338,7 +338,10 @@ impl PulseApp {
                 Clip::Audio(a) => a.envelopes.clone(),
             };
             let envelopes = envelopes.into_iter().filter(|l| mixer_param(l.param)).collect();
-            frozen.clips[slot] = Some(clip(original.name().to_string(), sample, original.length().max(0.25), envelopes, WarpMode::Stretch));
+            let mut looped = clip(original.name().to_string(), sample, original.length().max(0.25), envelopes, WarpMode::Stretch);
+            // Rendered going round: its end runs into its start.
+            looped.seamless = true;
+            frozen.clips[slot] = Some(looped);
         }
         self.project.tracks[t].frozen = Some(frozen);
         self.sync_track(t);
@@ -441,13 +444,58 @@ mod tests {
         let mut project = Project::empty();
         project.tempo = 120.0;
         let mut track = crate::project::Track::new_audio("Clic", [0; 3]);
-        track.clips[0] = Some(Clip::Audio(AudioClip { aligned: true, clean: true, hard_start: false, fades: Default::default(), name: "Clic".into(), color: [0; 3], sample: path.to_string_lossy().into_owned(), length: 2.0, offset: 0.0, warp: WarpMode::Off, original_bpm: 120.0, gain_db: 0.0, transpose: 0.0, envelopes: Vec::new(), warp_markers: Vec::new(), takes: Vec::new(), key: None, muted: false }));
+        track.clips[0] = Some(Clip::Audio(AudioClip { aligned: true, clean: true, hard_start: false, seamless: false, fades: Default::default(), name: "Clic".into(), color: [0; 3], sample: path.to_string_lossy().into_owned(), length: 2.0, offset: 0.0, warp: WarpMode::Off, original_bpm: 120.0, gain_db: 0.0, transpose: 0.0, envelopes: Vec::new(), warp_markers: Vec::new(), takes: Vec::new(), key: None, muted: false }));
         track.devices.push(Device::new(Effect::Limiter(LimiterParams { ceiling_db: 0.0, ..Default::default() })));
         project.tracks = vec![track];
         let commands = crate::sync::project_commands(&project, &mut crate::sync::SampleCache::default(), 48_000.0, &HashSet::new());
         let (left, _) = super::render_loop(commands, 0, 2.0, 120.0, 48_000.0, false);
         assert_eq!(left.len(), 48_000);
         assert_eq!(left.iter().position(|s| s.abs() > 1e-6), Some(4_800));
+    }
+
+    /// A frozen Session clip goes round as what it was frozen from did: a
+    /// sound that rings across the loop's end (a reverb's tail) keeps
+    /// ringing. Each lap faded out and in again, 3 ms each: a hole in it.
+    #[test]
+    fn a_frozen_session_clip_goes_round_without_a_hole() {
+        use engine::model::{AudioClip, Device, Effect, ReverbParams, WarpMode};
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/test-media");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(format!("nota-larga-{}.wav", std::process::id()));
+        let l: Vec<f32> = (0..48_000).map(|i| 0.2 * (std::f32::consts::TAU * 220.0 * i as f32 / 48_000.0).sin()).collect();
+        crate::export::write(&path, &l, &l, 48_000, crate::export::BitDepth::Float32, 1.0).unwrap();
+        let mut project = Project::empty();
+        project.tempo = 120.0;
+        let mut track = crate::project::Track::new_audio("Nota", [0; 3]);
+        track.clips[0] = Some(Clip::Audio(AudioClip { aligned: true, clean: true, hard_start: false, seamless: false, fades: Default::default(), name: "Nota".into(), color: [0; 3], sample: path.to_string_lossy().into_owned(), length: 2.0, offset: 0.0, warp: WarpMode::Off, original_bpm: 120.0, gain_db: 0.0, transpose: 0.0, envelopes: Vec::new(), warp_markers: Vec::new(), takes: Vec::new(), key: None, muted: false }));
+        track.devices.push(Device::new(Effect::Reverb(ReverbParams { mix: 1.0, size: 0.9, ..Default::default() })));
+        project.tracks = vec![track];
+        let mut app = PulseApp::headless(project);
+        // The quietest 2 ms around where the fourth lap begins, against the lap, dB.
+        let hole = |project: &Project| -> f32 {
+            let mut renderer = engine::OfflineRenderer::new(48_000.0);
+            for command in crate::sync::project_commands(project, &mut crate::sync::SampleCache::default(), 48_000.0, &HashSet::new()) {
+                renderer.send(command);
+            }
+            renderer.send(Command::SetOutputLimit(false));
+            renderer.send(Command::LaunchClip { track: 0, slot: 0 });
+            let (mut l, mut r) = (Vec::new(), Vec::new());
+            renderer.render(4 * 48_000, &mut l, &mut r);
+            let power = |x: &[f32]| x.iter().map(|s| s * s).sum::<f32>() / x.len() as f32 + 1e-12;
+            let around = &l[3 * 48_000 - 1920..3 * 48_000 + 1920];
+            let quietest = around.windows(96).step_by(8).map(power).fold(f32::MAX, f32::min);
+            10.0 * (quietest / power(&l[2 * 48_000..3 * 48_000])).log10()
+        };
+        let before = hole(&app.project);
+        app.freeze(0);
+        wait(&mut app);
+        let frozen = app.project.tracks[0].frozen.clone().expect("frozen");
+        let after = hole(&app.project);
+        for clip in frozen.clips.iter().flatten() {
+            std::fs::remove_file(&clip.sample).ok();
+        }
+        std::fs::remove_file(&path).ok();
+        assert!((after - before).abs() < 1.0, "{after:.1} dB frozen, {before:.1} dB before");
     }
 
     /// Loudness in 50 ms windows, in dB.

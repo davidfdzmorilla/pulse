@@ -393,6 +393,10 @@ pub struct AudioClip {
     /// the sound starts (a frozen track, rendered from the song's start).
     #[serde(default, skip_serializing_if = "is_default")]
     pub hard_start: bool,
+    /// Looping, it goes round with no fade at the turn: its file's end runs
+    /// into its start (a frozen Session clip, rendered as it loops).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub seamless: bool,
     /// Its fade-in and fade-out (see [`Fades`]).
     #[serde(default, skip_serializing_if = "is_default")]
     pub fades: Fades,
@@ -11269,7 +11273,7 @@ mod tests {
 
     #[test]
     fn warp_markers_map_beats_to_the_file_and_back() {
-        let mut clip = AudioClip { aligned: true, clean: true, hard_start: false, fades: Default::default(),
+        let mut clip = AudioClip { aligned: true, clean: true, hard_start: false, seamless: false, fades: Default::default(),
             name: "x".into(),
             color: [0; 3],
             sample: "x.wav".into(),

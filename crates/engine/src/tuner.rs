@@ -241,7 +241,13 @@ impl Tuner {
             self.frame[i] = self.heard[(self.at + i) % len];
         }
         let rms = (self.frame.iter().map(|x| x * x).sum::<f32>() / len as f32).sqrt();
-        let period = if self.filled >= len && 20.0 * rms.max(1e-9).log10() > GATE_DB { self.detector.period(&self.frame) } else { None };
+        // A voice coming in fills what is heard little by little: read part
+        // silence, its pitch comes out a little off, and the note chosen then
+        // would stay (see `HYSTERESIS`). Not until the oldest of it is voice.
+        let oldest = &self.frame[..len / 4];
+        let settled = (oldest.iter().map(|x| x * x).sum::<f32>() / oldest.len().max(1) as f32).sqrt();
+        let loud = |rms: f32| 20.0 * rms.max(1e-9).log10() > GATE_DB;
+        let period = if self.filled >= len && loud(rms) && (!self.params.settled || loud(settled)) { self.detector.period(&self.frame) } else { None };
         let dt = self.hop as f32 / self.rate;
         let Some(period) = period else {
             self.voiced = false;
@@ -352,7 +358,7 @@ mod tests {
     const RATE: f32 = 48_000.0;
 
     fn params(speed_ms: f32, humanize: f32, amount: f32, scale: TunerScale) -> TunerParams {
-        TunerParams { speed_ms, humanize, amount, scale }
+        TunerParams { speed_ms, humanize, amount, scale, settled: true }
     }
 
     /// A tone at `hz(t)`, with `harmonics` (their levels, from the 2nd).
@@ -424,6 +430,33 @@ mod tests {
         assert_eq!(note(TunerScale::Project, scale_bits(0, false)), 67);
         assert_eq!(note(TunerScale::Project, 0), 66);
         assert_eq!(note(TunerScale::Chromatic, scale_bits(0, false)), 66);
+    }
+
+    /// A voice that comes in after a silence (a breath, the transport
+    /// stopped) is tuned as one that comes in at the start: to the note of
+    /// the scale it is nearest. It went to one neighbour or the other by
+    /// where in its wave it came in (heard half silence, its pitch read a
+    /// little off), and stayed there for the whole note.
+    #[test]
+    fn a_voice_after_a_silence_goes_to_its_nearest_note() {
+        let hz = 440.0 * 2f32.powf((66.4 - 69.0) / 12.0);
+        for (lead, phase) in [(0.5, 0.0), (0.5, 0.25), (0.5, 0.5), (0.5, 0.75), (0.513, 0.1), (0.2, 0.6)] {
+            let mut tuner = Tuner::new(params(0.0, 0.0, 1.0, TunerScale::Key { tonic: 2, minor: false }), RATE);
+            // It has sung before, in tune with a G.
+            let mut input = tone(0.5, |_| 440.0 * 2f32.powf(-2.0 / 12.0), &[]);
+            input.extend(vec![0.0; (lead * RATE) as usize]);
+            let voice: Vec<f32> = (0..(0.8 * RATE) as usize).map(|i| 0.25 * (std::f32::consts::TAU * (phase + hz * i as f32 / RATE)).sin()).collect();
+            let from = input.len();
+            input.extend(voice);
+            let out = run(&mut tuner, &input, 512, 0);
+            let got = frequency(&out[from + (0.3 * RATE) as usize..]);
+            let note = 69.0 + 12.0 * (got / 440.0).log2();
+            assert!((note - 66.0).abs() < 0.05, "after {lead} s of silence, coming in at phase {phase}: {note:.2}, not F#");
+        }
+        // A Tuner saved before this plays as it did.
+        let old: TunerParams = serde_json::from_str(r#"{"speed_ms":0.0,"humanize":0.0,"amount":1.0}"#).unwrap();
+        assert!(!old.settled && TunerParams::default().settled);
+        assert!(!serde_json::to_string(&old).unwrap().contains("settled"));
     }
 
     /// Speed: at 0 it is there at once; at 200 ms, 60 ms in it is part of the

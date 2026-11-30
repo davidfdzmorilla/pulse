@@ -182,6 +182,11 @@ still in `0.x`, so any release may change things.
 
 ### Fixed
 
+- Tuner: a voice coming in after a silence (a breath, the transport
+  stopped) goes to the note of the scale it is nearest. Between two notes,
+  it went to one or the other by where in its wave it came in, and stayed
+  there for the whole note. Tuners in projects saved before play as they
+  did.
 - Audio input Pulse could not attend to for more than 30 seconds (its
   window frozen or not drawing): what did not fit is lost, as before, but
   what comes after stays where it was played. It slid back by what was

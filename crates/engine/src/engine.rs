@@ -1403,7 +1403,7 @@ pub fn render_audio_handles(clip: &AudioClip, sample: &Sample, beats: f64, tempo
     let frames = ((beats + 2.0 * half) * 60.0 / tempo * rate as f64).round() as usize;
     let (mut left, mut right) = (vec![0.0; frames], vec![0.0; frames]);
     let beats_per_sample = tempo / 60.0 / rate as f64;
-    render_audio_clip_edges(clip, sample, 0.0, beats, (true, true), true, (0, frames), -half, beats_per_sample, tempo, None, &mut left, &mut right);
+    render_audio_clip_edges(clip, sample, 0.0, beats, (true, true), true, f64::NEG_INFINITY, (0, frames), -half, beats_per_sample, tempo, None, &mut left, &mut right);
     (left, right)
 }
 
@@ -1442,11 +1442,13 @@ fn render_audio_clip(
     left: &mut [f32],
     right: &mut [f32],
 ) {
-    render_audio_clip_edges(clip, sample, origin, limit, joined, false, frames, beat, beats_per_sample, tempo, tempo_lane, left, right);
+    render_audio_clip_edges(clip, sample, origin, limit, joined, false, f64::NEG_INFINITY, frames, beat, beats_per_sample, tempo, tempo_lane, left, right);
 }
 
 /// [`render_audio_clip`]; `raw`: past a joined edge, without the cross-fade
-/// (see [`render_audio_handles`]).
+/// (see [`render_audio_handles`]). `entered`: the beat the playhead jumped to
+/// while playing (the loop going round, a click on the ruler): a clip
+/// already under way there fades in from it, as at an edge.
 #[allow(clippy::too_many_arguments)]
 fn render_audio_clip_edges(
     clip: &AudioClip,
@@ -1455,6 +1457,7 @@ fn render_audio_clip_edges(
     limit: f64,
     joined: (bool, bool),
     raw: bool,
+    entered: f64,
     (from, to): (usize, usize),
     beat: f64,
     beats_per_sample: f64,
@@ -1524,6 +1527,10 @@ fn render_audio_clip_edges(
             let remaining = if seamless { limit - b } else { (clip.length - local).min(limit - b) };
             let fade_in = if turned || (clean_start && b - origin < clip.length) { 1.0 } else { (local / fade).min(1.0) };
             envelope = (fade_in * (remaining / fade).min(1.0)) as f32;
+        }
+        // Come upon in the middle: it fades in from where the playhead landed.
+        if lo < entered - 1e-9 && b >= entered {
+            envelope *= ((b - entered) / fade).min(1.0) as f32;
         }
         // Its own fades: at its edges as placed, or on every lap when it loops
         // on and on (the Session).
@@ -1908,6 +1915,12 @@ struct Track {
     /// for `fade.0` more frames (of `fade.1`): no click where the sound changed.
     replaced: Option<Box<Vec<PlacedClip>>>,
     fade: (usize, usize),
+    /// Where the playhead last jumped to while playing (see
+    /// `render_audio_clip_edges`), and what it left behind, still fading
+    /// out: from which beat, for how many frames more, of how many, from
+    /// which frame of this block (see [`Step::Tail`]).
+    entered: f64,
+    left_behind: Option<(f64, usize, usize, usize)>,
     fade_left: Vec<f32>,
     fade_right: Vec<f32>,
     follows_arrangement: bool,
@@ -1974,7 +1987,11 @@ struct Playing {
 #[derive(Clone, Copy)]
 enum Step {
     Notes { from: f64, to: f64, timing: Timing, play: Playing },
-    Audio { frames: (usize, usize), beat: f64, beats_per_sample: f64, tempo: f64, play: Playing },
+    Audio { frames: (usize, usize), beat: f64, beats_per_sample: f64, tempo: f64, play: Playing, entered: f64 },
+    /// What the arrangement's audio was playing at `beat` when the playhead
+    /// left it, going on over `frames` as it fades out (`fade`: frames left
+    /// of it at the first, of how many).
+    Tail { frames: (usize, usize), beat: f64, beats_per_sample: f64, tempo: f64, fade: (usize, usize) },
     AllNotesOff { frame: usize },
 }
 
@@ -2019,6 +2036,8 @@ impl Track {
             envelope_held: [None; MAX_HELD],
             arrangement: Box::default(),
             replaced: None,
+            entered: f64::NEG_INFINITY,
+            left_behind: None,
             fade: (0, 0),
             fade_left: vec![0.0; MAX_BLOCK],
             fade_right: vec![0.0; MAX_BLOCK],
@@ -2072,7 +2091,8 @@ impl Track {
         for k in 0..self.steps_len {
             match self.steps[k] {
                 Step::Notes { from, to, timing, play } => self.collect_notes(play, from, to, &timing),
-                Step::Audio { frames, beat, beats_per_sample, tempo, play } => self.render_audio(play, frames, beat, beats_per_sample, tempo, tempo_lane),
+                Step::Audio { frames, beat, beats_per_sample, tempo, play, entered } => self.render_audio(play, frames, beat, beats_per_sample, tempo, tempo_lane, entered),
+                Step::Tail { frames, beat, beats_per_sample, tempo, fade } => self.render_tail(frames, beat, beats_per_sample, tempo, tempo_lane, fade),
                 Step::AllNotesOff { frame } => push_event(&mut self.events, frame, Event::AllNotesOff),
             }
         }
@@ -2134,7 +2154,7 @@ impl Track {
 
     /// Renders the audio clips sounding during frames `[from, to)`, where `beat`
     /// is the transport position at `from`.
-    fn render_audio(&mut self, play: Playing, (from, to): (usize, usize), beat: f64, beats_per_sample: f64, tempo: f64, tempo_lane: Option<&AutomationLane>) {
+    fn render_audio(&mut self, play: Playing, (from, to): (usize, usize), beat: f64, beats_per_sample: f64, tempo: f64, tempo_lane: Option<&AutomationLane>, entered: f64) {
         if to <= from {
             return;
         }
@@ -2153,7 +2173,7 @@ impl Track {
                 let PlayClip::Audio(clip, sample) = &placed.clip else { continue };
                 if sounding(placed) {
                     let frames = (from, to);
-                    render_audio_clip(clip, sample, placed.start, placed.end(), placed.joined, frames, beat, beats_per_sample, tempo, tempo_lane, left, right);
+                    render_audio_clip_edges(clip, sample, placed.start, placed.end(), placed.joined, false, entered, frames, beat, beats_per_sample, tempo, tempo_lane, left, right);
                 }
             }
             // Just edited: what played before fades out as the new fades in.
@@ -2175,6 +2195,29 @@ impl Track {
                     *remaining = remaining.saturating_sub(1);
                 }
             }
+        }
+    }
+
+    /// See [`Step::Tail`].
+    fn render_tail(&mut self, (from, to): (usize, usize), beat: f64, beats_per_sample: f64, tempo: f64, tempo_lane: Option<&AutomationLane>, (remaining, total): (usize, usize)) {
+        if to <= from {
+            return;
+        }
+        let (fl, fr) = (&mut self.fade_left, &mut self.fade_right);
+        fl[from..to].fill(0.0);
+        fr[from..to].fill(0.0);
+        let end = beat + (to - from) as f64 * beats_per_sample;
+        let margin = CROSSFADE * tempo / 60.0;
+        for placed in self.arrangement.iter() {
+            let PlayClip::Audio(clip, sample) = &placed.clip else { continue };
+            if placed.start - margin < end && placed.end() + margin > beat {
+                render_audio_clip(clip, sample, placed.start, placed.end(), placed.joined, (from, to), beat, beats_per_sample, tempo, tempo_lane, fl, fr);
+            }
+        }
+        for k in from..to {
+            let g = remaining.saturating_sub(k - from) as f32 / total.max(1) as f32;
+            self.audio_left[k] += fl[k] * g;
+            self.audio_right[k] += fr[k] * g;
         }
     }
 
@@ -3184,6 +3227,9 @@ impl Engine {
         match command {
             Command::Play => self.start_transport(),
             Command::Stop => {
+                if self.playing {
+                    self.jumped(self.position, None, 0);
+                }
                 let end = self.position;
                 for (index, track) in self.tracks.iter_mut().enumerate() {
                     flush_held(track, index, end, &mut self.recorded);
@@ -3198,6 +3244,9 @@ impl Engine {
                 self.position = self.start_marker;
             }
             Command::SetPosition(beat) => {
+                if self.playing {
+                    self.jumped(self.position, Some(beat.max(0.0)), 0);
+                }
                 self.start_marker = beat.max(0.0);
                 self.position = self.start_marker;
                 for track in &mut self.tracks {
@@ -3890,6 +3939,7 @@ impl Engine {
         if playing {
             self.sequence(n, beats_per_sample);
         }
+        self.tails(n, beats_per_sample);
         self.monitor(n);
 
         for channel in self.returns.iter_mut().chain([&mut self.master]) {
@@ -4218,6 +4268,36 @@ impl Engine {
         }
     }
 
+    /// The playhead leaves `from` while playing, for `to` (nowhere: it stops),
+    /// at `frame` of the block: the arrangement's audio that was sounding
+    /// fades out from there instead of stopping dead, and what it lands in
+    /// the middle of fades in.
+    fn jumped(&mut self, from: f64, to: Option<f64>, frame: usize) {
+        let fade = (EDGE_FADE * self.sample_rate as f64) as usize;
+        for track in &mut self.tracks {
+            if let Some(to) = to {
+                track.entered = to;
+            }
+            let audio = track.arrangement.iter().any(|c| matches!(c.clip, PlayClip::Audio(..)));
+            if audio && track.follows_arrangement && track.playing.is_none() {
+                track.left_behind = Some((from, fade, fade, frame));
+            }
+        }
+    }
+
+    /// Has each track play on what the playhead left behind (see
+    /// [`Engine::jumped`]) over this block of `n` frames.
+    fn tails(&mut self, n: usize, beats_per_sample: f64) {
+        let tempo = self.tempo;
+        let tempo_lane = self.master.automation.iter().find(|l| l.param == Param::Tempo && !l.points.is_empty());
+        for track in &mut self.tracks {
+            let Some((beat, remaining, total, first)) = track.left_behind else { continue };
+            let frames = remaining.min(n.saturating_sub(first));
+            track.step(Step::Tail { frames: (first, first + frames), beat, beats_per_sample, tempo, fade: (remaining, total) }, tempo_lane);
+            track.left_behind = (remaining > frames).then_some((beat + frames as f64 * beats_per_sample, remaining - frames, total, 0));
+        }
+    }
+
     /// Advances the transport over `n` frames, wrapping at the loop end.
     fn sequence(&mut self, n: usize, beats_per_sample: f64) {
         let mut frame = 0;
@@ -4249,6 +4329,7 @@ impl Engine {
 
             if wraps {
                 let length = self.loop_end - self.loop_start;
+                self.jumped(self.loop_end, Some(self.loop_start), frame);
                 self.position = self.loop_start;
                 // Arrangement notes were cut at the loop's end; notes held on a
                 // keyboard keep sounding.
@@ -4280,7 +4361,7 @@ impl Engine {
         let tempo_lane = self.master.automation.iter().find(|l| l.param == Param::Tempo && !l.points.is_empty());
         // Done as each track is processed (see `Track::run_steps`), as it plays now.
         let notes = |from: f64, to: f64, play: Playing| Step::Notes { from, to, timing: *timing, play };
-        let audio = |frames: (usize, usize), beat: f64, play: Playing| Step::Audio { frames, beat, beats_per_sample: bps, tempo, play };
+        let audio = |frames: (usize, usize), beat: f64, play: Playing, entered: f64| Step::Audio { frames, beat, beats_per_sample: bps, tempo, play, entered };
         let (meter, quantize) = (&self.meter, self.quantize);
         for (index, track) in self.tracks.iter_mut().enumerate() {
             if track.queued == Queued::Nothing {
@@ -4290,13 +4371,13 @@ impl Engine {
             if track.queued == Queued::Nothing || boundary >= end {
                 let play = track.now();
                 track.step(notes(start, end, play), tempo_lane);
-                track.step(audio(segment, start, play), tempo_lane);
+                track.step(audio(segment, start, play, track.entered), tempo_lane);
                 continue;
             }
             let play = track.now();
             track.step(notes(start, boundary, play), tempo_lane);
             let switch = (segment.0 + ((boundary - start) / bps).ceil() as usize).clamp(segment.0, segment.1);
-            track.step(audio((segment.0, switch), start, play), tempo_lane);
+            track.step(audio((segment.0, switch), start, play, track.entered), tempo_lane);
             // Any switch on a track ends the take it was recording.
             if track.recording.take().is_some() {
                 flush_held(track, index, boundary, &mut self.recorded);
@@ -4323,7 +4404,7 @@ impl Engine {
             let play = track.now();
             track.step(notes(boundary, end, play), tempo_lane);
             let switch_beat = start + (switch - segment.0) as f64 * bps;
-            track.step(audio((switch, segment.1), switch_beat, play), tempo_lane);
+            track.step(audio((switch, segment.1), switch_beat, play, track.entered), tempo_lane);
         }
 
         if self.metronome {

@@ -48,6 +48,13 @@ fn played(app: &mut PulseApp, engine: &mut engine::Engine) -> f32 {
         app.audio.collect_garbage();
     }
     app.audio.send(Command::Stop);
+    // Stopped for a moment, as between two plays: the Tuner hears the voice
+    // end. (Stop and Play in one block used to cut the voice dead, and that
+    // click made the Tuner choose its note afresh; now it fades.)
+    let mut silence = vec![0f32; SR as usize / 2];
+    for block in silence.chunks_mut(512) {
+        engine.process(block, 2);
+    }
     let left: Vec<f32> = out.iter().step_by(2).skip((0.4 * SR) as usize).copied().collect();
     let mut crossings = Vec::new();
     for i in 1..left.len() {

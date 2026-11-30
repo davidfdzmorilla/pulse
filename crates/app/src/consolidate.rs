@@ -168,6 +168,8 @@ impl PulseApp {
                 original_bpm: tempo,
                 warp_markers: Vec::new(),
                 takes: Vec::new(),
+                // Its transposition is in the file now: that is the key it is in.
+                key: audio.key.map(|k| engine::model::ClipKey { tonic: (k.tonic as i32 + audio.transpose.round() as i32).rem_euclid(12) as u8, ..k }),
                 gain_db: 0.0,
                 transpose: 0.0,
                 envelopes,
@@ -357,6 +359,35 @@ mod tests {
         let quarter = |from: usize| before[from..from + 2_000].iter().map(|s| s.abs()).fold(0f32, f32::max);
         assert!(quarter(edge) < quarter(48_000) * 0.5);
         std::fs::remove_file(&new.sample).ok();
+    }
+
+    /// A loop that follows the project's key, reversed: its new file is in the
+    /// key it was played in, and it goes on following from there. It kept the
+    /// key of the old file: the next time the loops were put in key it was
+    /// transposed again, out of it.
+    #[test]
+    fn a_reversed_loop_that_follows_the_key_stays_in_it() {
+        use stems::key::Key;
+        let mut clip = demo_clip(WarpMode::Stretch, 8.0, 0.0);
+        clip.key = Some(engine::model::ClipKey { tonic: 9, minor: true, follow: true });
+        let (mut app, track) = app_with(vec![ArrangementClip { start: 0.0, length: 8.0, clip: Clip::Audio(clip) }]);
+        app.set_key(Some(Key { tonic: 0, minor: true }));
+        let audio = |app: &PulseApp| match &app.project.tracks[track].arrangement[0].clip {
+            Clip::Audio(a) => a.clone(),
+            Clip::Midi(_) => panic!(),
+        };
+        assert_eq!(audio(&app).transpose, 3.0);
+        app.reverse_clips(vec![ClipRef::Arrangement { track, index: 0 }]);
+        let path = audio(&app).sample;
+        // Something else puts the loops in key again.
+        app.follow_key();
+        let reversed = audio(&app);
+        app.set_key(Some(Key { tonic: 2, minor: true }));
+        let moved = audio(&app);
+        std::fs::remove_file(&path).ok();
+        assert_eq!(reversed.transpose, 0.0, "its file is already in the project's key");
+        assert_eq!(reversed.key, Some(engine::model::ClipKey { tonic: 0, minor: true, follow: true }));
+        assert_eq!(moved.transpose, 2.0, "and it still follows");
     }
 
     /// Reversed, a clip plays what it sounded from its end to its start; reversed

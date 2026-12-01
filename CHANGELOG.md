@@ -226,6 +226,10 @@ still in `0.x`, so any release may change things.
   playhead went. Before, everything played after the jump landed that many
   beats early in one long clip, and jumping back to before the take's
   start left an empty clip of negative length.
+- No click when the playhead jumps in the middle of an audio clip of the
+  Arrangement: the loop going round, a click on the ruler while playing,
+  Stop. What was sounding fades out in 3 ms and what it lands in fades in.
+  It stopped dead and started dead. An export plays as it did.
 - Splitting a looping audio clip in the middle of a lap (⌘E, Slice, turning
   a stretch into audio, or recording the Session onto the Arrangement) keeps
   what it played. The part after the cut repeated only the end of the loop

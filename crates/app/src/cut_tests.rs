@@ -197,3 +197,54 @@ fn a_consolidated_piece_still_cross_fades_at_the_cut() {
     let low = |x: &Stereo| (cut - 480..cut + 480).step_by(48).map(|i| rms(x, i..i + 96)).fold(f32::MAX, f32::min);
     assert!(db(low(&after)) > db(low(&split)) - 3.0, "a dip at the cut: {:.1} dB vs {:.1} dB", db(low(&after)), db(low(&split)));
 }
+
+/// The playhead jumping in the middle of a held note (the loop going round,
+/// a click on the ruler, Stop) makes no click: what sounded fades out in a
+/// moment and what it lands in fades in. It stopped dead and started dead:
+/// a step thirty times the wave's own. The same whatever the block size.
+#[test]
+fn the_playhead_jumping_in_a_held_note_does_not_click() {
+    let p = audio_project(audio(&tone(), 32.0, WarpMode::Off, Fades::NONE), 0.0, 32.0);
+    let run = |size: usize| -> (Vec<f32>, [usize; 4]) {
+        let mut renderer = OfflineRenderer::new(SR);
+        for command in sync::project_commands(&p, &mut SampleCache::default(), SR, &HashSet::new()) {
+            renderer.send(command);
+        }
+        let (mut l, mut r) = (Vec::new(), Vec::new());
+        renderer.render(4096, &mut l, &mut r);
+        l.clear();
+        r.clear();
+        for command in [Command::SetMetronome(false), Command::SetOutputLimit(false), Command::BackToArrangement, Command::SetLoop { enabled: true, start: 8.0, end: 10.37 }, Command::SetPosition(4.3137), Command::Play] {
+            renderer.send(command);
+        }
+        let mut block = |renderer: &mut OfflineRenderer, l: &mut Vec<f32>, n: usize| {
+            let mut left = n;
+            while left > 0 {
+                renderer.render(left.min(size), l, &mut r);
+                left -= left.min(size);
+            }
+        };
+        // Twice round the loop, then somewhere else, then Stop.
+        block(&mut renderer, &mut l, 24_000 * 9 + 768);
+        let moved = l.len();
+        renderer.send(Command::SetPosition(20.111));
+        block(&mut renderer, &mut l, 24_000 + 256);
+        let stopped = l.len();
+        renderer.send(Command::Stop);
+        block(&mut renderer, &mut l, 4096);
+        let wrap = ((10.37 - 4.3137) * 24_000.0f64).ceil() as usize;
+        (l, [wrap, wrap + (2.37 * 24_000.0) as usize, moved, stopped])
+    };
+    let (l, jumps) = run(512);
+    let step = |range: std::ops::Range<usize>| l[range].windows(2).map(|w| (w[1] - w[0]).abs()).fold(0f32, f32::max);
+    let own = step(48_000..96_000);
+    for (name, at) in ["the loop going round", "going round again", "the playhead moved", "Stop"].iter().zip(jumps) {
+        assert!(l[at - 2000..at].iter().any(|s| s.abs() > 0.1), "{name}: it was sounding");
+        assert!(step(at - 300..at + 600) < 1.5 * own, "{name}: a step of {:.4} (the wave's own is {own:.4})", step(at - 300..at + 600));
+    }
+    assert!(l[jumps[3] + 600..].iter().all(|s| s.abs() < 1e-6), "silent after Stop");
+    // Its sound is not the block size's.
+    let (small, _) = run(64);
+    let worst = l.iter().zip(&small).map(|(a, b)| (a - b).abs()).fold(0f32, f32::max);
+    assert!(worst < 1e-4, "{worst} apart in blocks of 64");
+}

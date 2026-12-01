@@ -165,8 +165,9 @@ impl Recorder {
     /// Distributes captured notes and returns the takes that ended this frame.
     /// `looped` is the arrangement loop, if it is on: passes wrap at its end.
     /// `punch` (in, out): an arrangement take keeps only what was played between
-    /// them.
-    pub fn update(&mut self, notes: Vec<RecordedNote>, state: &SharedState, armed: &[bool], looped: Option<(f64, f64)>, punch: (Option<f64>, Option<f64>), meter: &engine::meter::Meter) -> Vec<Finished> {
+    /// them. `midi` are the tracks notes land on; one no longer in `armed` was
+    /// disarmed on the way and keeps what it had.
+    pub fn update(&mut self, notes: Vec<RecordedNote>, state: &SharedState, armed: &[bool], midi: &[bool], looped: Option<(f64, f64)>, punch: (Option<f64>, Option<f64>), meter: &engine::meter::Meter) -> Vec<Finished> {
         for note in notes {
             if let Some(take) = self.session.iter_mut().find(|t| t.track == note.track) {
                 take.notes.push(note);
@@ -257,16 +258,20 @@ impl Recorder {
                     _ => take.start.floor(),
                 };
                 let start = if start < punch_in { punch_in } else { start };
-                for (track, &is_armed) in armed.iter().enumerate() {
+                for (track, &is_midi) in midi.iter().enumerate() {
                     let notes: Vec<RecordedNote> = take.notes.iter().filter(|n| n.track == track).copied().collect();
                     let controls: Vec<(usize, RecordedControl)> = take.controls.iter().filter(|(_, c)| c.track == track && c.beat >= punch_in - 1e-9 && c.beat < punch_out).copied().collect();
-                    if !is_armed || (notes.is_empty() && controls.is_empty()) {
+                    if !is_midi || (notes.is_empty() && controls.is_empty()) {
                         continue;
                     }
                     let length = match looped {
                         Some((_, loop_end)) if wrapped => loop_end - start,
                         _ if punch.1.is_some() && take.last_position >= punch_out - 1e-6 => punch_out - start,
-                        _ => bars(meter, start, notes.iter().map(|n| n.start + n.length).fold(take.last_position, f64::max) - start),
+                        _ => {
+                            // Disarmed on the way: up to the last it played.
+                            let reached = if armed.get(track) == Some(&true) { take.last_position } else { controls.iter().map(|(_, c)| c.beat).fold(start, f64::max) };
+                            bars(meter, start, notes.iter().map(|n| n.start + n.length).fold(reached, f64::max) - start)
+                        }
                     };
                     if length <= 0.0 {
                         continue;
@@ -1239,6 +1244,52 @@ mod tests {
         // No two clips of the track sound at once.
         let sounding = lane(&app);
         assert!(sounding.windows(2).all(|w| w[0].0 + w[0].1 <= w[1].0 + 1e-9));
+    }
+
+    /// Disarming a MIDI track in the middle of a take keeps the notes played
+    /// until then (they were dropped: the end of the take only saw the tracks
+    /// still armed). Its clip ends on the bar after its last note.
+    #[test]
+    fn disarming_a_midi_track_in_the_middle_of_a_take_keeps_its_notes() {
+        use crate::midi_map::Transport;
+        let mut app = crate::app::PulseApp::headless(crate::project::Project::demo());
+        let (audio, mut engine) = crate::app::Audio::detached();
+        app.audio = audio;
+        for track in &mut app.project.tracks {
+            track.armed = false;
+            track.arrangement.clear();
+        }
+        app.project.tempo = 120.0;
+        app.project.loop_enabled = false;
+        app.sync_all();
+        app.sync_loop();
+        let mut run = |app: &mut crate::app::PulseApp, beats: f64| {
+            let mut buffer = vec![0.0; 1024];
+            for _ in 0..((beats * 0.5 * 48_000.0) / 512.0).ceil() as usize {
+                engine.process(&mut buffer, 2);
+                app.update_recording();
+            }
+        };
+        app.selected_target = engine::Target::Track(1);
+        app.transport(Transport::Record);
+        assert!(app.project.tracks[1].armed);
+        run(&mut app, 0.5);
+        let live = app.audio.live().unwrap();
+        live.send(engine::LiveNote::note(60, 0.8));
+        run(&mut app, 1.0);
+        live.send(engine::LiveNote::note(60, 0.0));
+        run(&mut app, 0.5);
+        app.toggle_arm(1);
+        assert!(!app.project.tracks[1].armed);
+        run(&mut app, 8.0);
+        app.transport(Transport::Record);
+        run(&mut app, 0.5);
+        assert!(!app.is_arrangement_recording());
+        let lane = &app.project.tracks[1].arrangement;
+        assert_eq!(lane.len(), 1, "the take is kept: {:?}", app.status);
+        let engine::model::Clip::Midi(clip) = &lane[0].clip else { panic!("a MIDI take") };
+        assert_eq!(clip.notes.iter().map(|n| n.pitch).collect::<Vec<_>>(), vec![60]);
+        assert_eq!((lane[0].start, lane[0].length), (0.0, 4.0), "up to the bar after its last note, not to the end of the take");
     }
 
     /// Disarming an audio track in the middle of a take keeps what it had

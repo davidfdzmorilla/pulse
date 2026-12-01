@@ -196,6 +196,9 @@ still in `0.x`, so any release may change things.
   it went to one or the other by where in its wave it came in, and stayed
   there for the whole note. Tuners in projects saved before play as they
   did.
+- Disarming a MIDI track in the middle of an Arrangement take keeps the
+  notes played until then, in a clip that ends on the bar after the last
+  one. They were dropped when the take ended.
 - Disarming an audio track in the middle of an Arrangement take keeps what
   it had recorded up to there, and the other armed tracks go on recording.
   Its take was lost without a word.

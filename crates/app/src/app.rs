@@ -2472,7 +2472,8 @@ impl PulseApp {
             self.follow_session_capture(&state);
         }
         let meter = self.project.meter;
-        let finished = self.recorder.update(notes, &state, &armed, looped, punch, &meter);
+        let midi: Vec<bool> = self.project.tracks.iter().map(|t| !t.is_audio()).collect();
+        let finished = self.recorder.update(notes, &state, &armed, &midi, looped, punch, &meter);
         let recording: Vec<(usize, usize, f64)> = self
             .recorder
             .session

@@ -182,6 +182,9 @@ still in `0.x`, so any release may change things.
 
 ### Fixed
 
+- Consolidating a loop that follows the project's key, or joining several
+  in the same key, keeps its key in the new file: it goes on following.
+  It lost it, and stayed where it was when the song changed key.
 - A recording copied before the project is saved for the first time and
   pasted after it plays: the copy follows its file into the project's
   folder. It kept pointing at where the file was, and pasted silent.

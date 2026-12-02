@@ -31,6 +31,12 @@ fn laid_out(lanes: &[AutomationLane], length: f64, beats: f64) -> Vec<Automation
         .collect()
 }
 
+/// The key `audio` sounds in: its transposition goes into the file it is
+/// rendered to, so that is the key the new file is in.
+fn heard_key(audio: &AudioClip) -> Option<engine::model::ClipKey> {
+    audio.key.map(|k| engine::model::ClipKey { tonic: (k.tonic as i32 + audio.transpose.round() as i32).rem_euclid(12) as u8, ..k })
+}
+
 /// How long `clip` (`audio`) plays, in beats, and whether it plays once in the
 /// Arrangement (then it may cross-fade with a neighbour: rendered with handles).
 fn placed_length(app: &PulseApp, clip: ClipRef, audio: &AudioClip) -> (f64, bool) {
@@ -81,7 +87,7 @@ impl PulseApp {
             original_bpm: tempo,
             warp_markers: Vec::new(),
             takes: Vec::new(),
-            key: None,
+            key: heard_key(audio),
             gain_db: 0.0,
             transpose: 0.0,
             envelopes: laid_out(&audio.envelopes, audio.length.max(1e-6), beats),
@@ -168,8 +174,7 @@ impl PulseApp {
                 original_bpm: tempo,
                 warp_markers: Vec::new(),
                 takes: Vec::new(),
-                // Its transposition is in the file now: that is the key it is in.
-                key: audio.key.map(|k| engine::model::ClipKey { tonic: (k.tonic as i32 + audio.transpose.round() as i32).rem_euclid(12) as u8, ..k }),
+                key: heard_key(&audio),
                 gain_db: 0.0,
                 transpose: 0.0,
                 envelopes,
@@ -225,6 +230,9 @@ impl PulseApp {
         }
         let path = self.write_consolidated(&base.name, &left, &right)?;
         let warp = if parts.iter().all(|p| matches!(&p.clip, Clip::Audio(a) if a.warp == WarpMode::Off)) { WarpMode::Off } else { WarpMode::Stretch };
+        // In a key if every piece heard sounds in the same one.
+        let mut keys = heard.iter().map(|p| if let Clip::Audio(a) = &p.clip { heard_key(a) } else { None });
+        let key = keys.next().flatten().filter(|k| keys.all(|other| other == Some(*k)));
         let clip = AudioClip {
             sample: path.to_string_lossy().into_owned(),
             offset: 0.0,
@@ -232,7 +240,7 @@ impl PulseApp {
             warp,
             original_bpm: tempo,
             warp_markers: Vec::new(),
-            key: None,
+            key,
             takes: Vec::new(),
             gain_db: 0.0,
             transpose: 0.0,
@@ -388,6 +396,66 @@ mod tests {
         assert_eq!(reversed.transpose, 0.0, "its file is already in the project's key");
         assert_eq!(reversed.key, Some(engine::model::ClipKey { tonic: 0, minor: true, follow: true }));
         assert_eq!(moved.transpose, 2.0, "and it still follows");
+    }
+
+    /// A loop that follows the project's key, consolidated or joined with
+    /// another in the same key: the new file is in the key it was played in,
+    /// and it goes on following. It lost its key: the song changed key and it
+    /// stayed where it was.
+    #[test]
+    fn a_consolidated_loop_that_follows_the_key_still_does() {
+        use stems::key::Key;
+        let key = engine::model::ClipKey { tonic: 9, minor: true, follow: true };
+        for join in [false, true] {
+            let piece = |start: f64| {
+                let mut clip = demo_clip(WarpMode::Stretch, 4.0, start);
+                clip.key = Some(key);
+                ArrangementClip { start, length: 4.0, clip: Clip::Audio(clip) }
+            };
+            let (mut app, track) = app_with(vec![piece(0.0), piece(4.0)]);
+            app.set_key(Some(Key { tonic: 0, minor: true }));
+            let audio = |app: &PulseApp| match &app.project.tracks[track].arrangement[0].clip {
+                Clip::Audio(a) => a.clone(),
+                Clip::Midi(_) => panic!(),
+            };
+            assert_eq!(audio(&app).transpose, 3.0);
+            let refs = vec![ClipRef::Arrangement { track, index: 0 }, ClipRef::Arrangement { track, index: 1 }];
+            if join {
+                app.set_clip_selection(refs);
+                app.join_selected();
+                assert_eq!(app.project.tracks[track].arrangement.len(), 1, "{:?}", app.status);
+            } else {
+                app.consolidate(refs);
+            }
+            let paths: Vec<String> = app.project.tracks[track].arrangement.iter().filter_map(|p| if let Clip::Audio(a) = &p.clip { Some(a.sample.clone()) } else { None }).collect();
+            let new = audio(&app);
+            app.set_key(Some(Key { tonic: 2, minor: true }));
+            let moved = audio(&app);
+            for path in paths {
+                std::fs::remove_file(&path).ok();
+            }
+            assert_eq!(new.key, Some(engine::model::ClipKey { tonic: 0, minor: true, follow: true }), "join {join}");
+            assert_eq!(new.transpose, 0.0, "join {join}: its file is already in the project's key");
+            assert_eq!(moved.transpose, 2.0, "join {join}: and it still follows");
+        }
+    }
+
+    /// Pieces in different keys joined: the file is in no one key.
+    #[test]
+    fn pieces_in_different_keys_join_with_no_key() {
+        let piece = |start: f64, tonic: u8| {
+            let mut clip = demo_clip(WarpMode::Stretch, 4.0, start);
+            clip.key = Some(engine::model::ClipKey { tonic, minor: true, follow: false });
+            ArrangementClip { start, length: 4.0, clip: Clip::Audio(clip) }
+        };
+        let (mut app, track) = app_with(vec![piece(0.0, 9), piece(4.0, 4)]);
+        app.set_clip_selection(vec![ClipRef::Arrangement { track, index: 0 }, ClipRef::Arrangement { track, index: 1 }]);
+        app.join_selected();
+        let lane = &app.project.tracks[track].arrangement;
+        assert_eq!(lane.len(), 1, "{:?}", app.status);
+        let Clip::Audio(new) = &lane[0].clip else { panic!() };
+        std::fs::remove_file(&new.sample).ok();
+        assert_eq!(new.key, None);
     }
 
     /// Reversed, a clip plays what it sounded from its end to its start; reversed

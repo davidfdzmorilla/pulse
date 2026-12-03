@@ -22,6 +22,11 @@ still in `0.x`, so any release may change things.
 
 ### Added
 
+- Audio tracks choose the channels of the audio input they hear and
+  record: right-click the track's header › **Audio input**. A pair
+  (1+2, 3+4…) or one channel in mono, heard and recorded in the middle: a
+  mic on input 1 no longer comes out of the left side only, and two armed
+  tracks can record two inputs at once. Projects from before keep 1+2.
 - Saturator, Bitcrusher, EQ Three, EQ Eight and Utility: a **Presets** menu
   in each one's header, 49 settings in all (warmth and grit, DJ band
   kills, starting EQ curves by source, stereo fixes…). With these, every

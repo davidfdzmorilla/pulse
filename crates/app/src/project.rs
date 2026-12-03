@@ -104,6 +104,10 @@ pub struct Track {
     /// When an audio track plays its audio input.
     #[serde(default, skip_serializing_if = "is_default")]
     pub monitor: Monitor,
+    /// The channels of the audio input an audio track hears and records
+    /// (the first two, as left and right, unless chosen).
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub input: engine::InputChannels,
     /// How much it sends to each return (as many as the project has; the rest 0).
     #[serde(serialize_with = "save_sends", deserialize_with = "load_sends")]
     pub sends: [f32; MAX_RETURNS],
@@ -215,6 +219,7 @@ impl Track {
             solo: false,
             armed: false,
             monitor: Monitor::Auto,
+            input: Default::default(),
             sends: [0.0; MAX_RETURNS],
             devices: Vec::new(),
             clips: Default::default(),

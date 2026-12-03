@@ -88,6 +88,11 @@ impl InputCapture {
         self.handle.sample_rate
     }
 
+    /// How many channels the input has.
+    pub fn channels(&self) -> usize {
+        self.handle.channels.max(1)
+    }
+
     /// Seconds between a sound reaching the input and Pulse getting it.
     pub fn latency(&self) -> f64 {
         self.handle.latency()
@@ -256,16 +261,19 @@ impl InputCapture {
         frame_at_beat(&self.markers, beat, after.max(self.record_from)).or_else(|| frame_at_beat(&self.markers, beat, after))
     }
 
-    /// Stereo copy of `frames` input frames from `start`; missing input is silence.
-    pub fn extract(&self, start: u64, frames: usize) -> (Vec<f32>, Vec<f32>) {
+    /// Stereo copy of `frames` input frames from `start`, from the channels
+    /// `input` chooses (one of them: the same on both sides); missing input
+    /// is silence.
+    pub fn extract(&self, start: u64, frames: usize, input: engine::InputChannels) -> (Vec<f32>, Vec<f32>) {
         let channels = self.handle.channels.max(1);
+        let (from_left, from_right) = input.pair(channels);
         let (mut left, mut right) = (vec![0.0; frames], vec![0.0; frames]);
         for i in 0..frames {
             let Some(frame) = (start + i as u64).checked_sub(self.first_frame) else { continue };
             let at = frame as usize * channels;
-            let Some(&l) = self.buffer.get(at) else { break };
+            let Some(&l) = self.buffer.get(at + from_left) else { break };
             left[i] = l;
-            right[i] = if channels > 1 { self.buffer.get(at + 1).copied().unwrap_or(l) } else { l };
+            right[i] = self.buffer.get(at + from_right).copied().unwrap_or(l);
         }
         (left, right)
     }
@@ -350,10 +358,10 @@ mod tests {
         feed(5);
         capture.pump(true);
         for at in [0u64, 400, 5600, 5999] {
-            assert_eq!(capture.extract(at, 1).0[0], at as f32, "frame {at}");
+            assert_eq!(capture.extract(at, 1, Default::default()).0[0], at as f32, "frame {at}");
         }
         // The hole is silence, and it is told.
-        assert_eq!(capture.extract(4000, 1).0[0], 0.0);
+        assert_eq!(capture.extract(4000, 1, Default::default()).0[0], 0.0);
         assert!(capture.take_lost() >= 2900);
         assert_eq!(capture.take_lost(), 0);
         // Not recording, nothing is missing from a take: only the last of it
@@ -365,8 +373,30 @@ mod tests {
         capture.pump(false);
         assert_eq!(capture.take_lost(), 0);
         for at in [11_000u64, 11_499] {
-            assert_eq!(capture.extract(at, 1).0[0], at as f32, "frame {at}");
+            assert_eq!(capture.extract(at, 1, Default::default()).0[0], at as f32, "frame {at}");
         }
+    }
+
+    /// A take is cut from the channels its track chose: a pair, or one of
+    /// them on both sides.
+    #[test]
+    fn a_take_comes_from_the_channels_chosen() {
+        let (mut samples, _markers, handle) = engine::detached_input(48_000.0, 4);
+        let mut capture = InputCapture::with_handle(None, handle);
+        for frame in 0..100 {
+            for channel in 0..4 {
+                samples.push((frame * 10 + channel) as f32).unwrap();
+            }
+        }
+        capture.pump(true);
+        let at = |first: u8, stereo: bool| {
+            let (left, right) = capture.extract(7, 1, engine::InputChannels { first, stereo });
+            (left[0], right[0])
+        };
+        assert_eq!(at(0, true), (70.0, 71.0), "the first two, as before");
+        assert_eq!(at(1, false), (71.0, 71.0), "the second, in the middle");
+        assert_eq!(at(2, true), (72.0, 73.0));
+        assert_eq!(at(9, true), (73.0, 73.0), "one it doesn't have: its last");
     }
 
     #[test]

@@ -1292,6 +1292,74 @@ mod tests {
         assert_eq!((lane[0].start, lane[0].length), (0.0, 4.0), "up to the bar after its last note, not to the end of the take");
     }
 
+    /// Two armed audio tracks listening to different channels of the input
+    /// each record their own: one of them in mono (the same on both sides),
+    /// the other the pair, as a track always did.
+    #[test]
+    fn each_audio_track_records_the_input_channels_it_chose() {
+        use crate::midi_map::Transport;
+        let mut app = crate::app::PulseApp::headless(crate::project::Project::demo());
+        let (audio, mut engine) = crate::app::Audio::detached();
+        app.audio = audio;
+        for track in &mut app.project.tracks {
+            track.armed = false;
+            track.arrangement.clear();
+        }
+        for name in ["Voz", "Ambiente"] {
+            app.project.tracks.push(crate::project::Track::new_audio(name, [0, 0, 0]));
+            app.project.tracks.last_mut().unwrap().monitor = crate::project::Monitor::Off;
+        }
+        let (voice, room) = (app.project.tracks.len() - 2, app.project.tracks.len() - 1);
+        app.project.tempo = 120.0;
+        app.project.loop_enabled = false;
+        app.sync_all();
+        app.sync_loop();
+        let (mut samples, mut markers, handle) = engine::detached_input(48_000.0, 2);
+        app.capture = Some(crate::capture::InputCapture::with_handle(None, handle));
+        app.set_input_channels(voice, engine::InputChannels { first: 1, stereo: false });
+        assert_eq!(app.input_choices(voice).iter().map(|c| c.label()).collect::<Vec<_>>(), ["1+2", "1", "2"]);
+        app.toggle_arm(voice);
+        app.toggle_arm(room);
+        let mut frame = 0u64;
+        let state = app.audio.state().unwrap();
+        let mut run = |app: &mut crate::app::PulseApp, beats: f64| {
+            let mut buffer = vec![0.0; 1024];
+            for _ in 0..((beats * 0.5 * 48_000.0) / 512.0).round() as usize {
+                let beat = state.position();
+                let playing = state.playing.load(Ordering::Relaxed);
+                engine.process(&mut buffer, 2);
+                let _ = markers.push(engine::Marker { frame, beat, playing });
+                for _ in 0..512 {
+                    let _ = samples.push(0.25);
+                    let _ = samples.push(0.5);
+                }
+                frame += 512;
+                app.update_recording();
+            }
+        };
+        app.transport(Transport::Record);
+        run(&mut app, 4.0);
+        app.transport(Transport::Record);
+        run(&mut app, 0.5);
+        let mut heard = Vec::new();
+        for track in [voice, room] {
+            let lane = &app.project.tracks[track].arrangement;
+            assert_eq!(lane.len(), 1, "{:?}", app.status);
+            let engine::model::Clip::Audio(clip) = &lane[0].clip else { panic!("an audio clip") };
+            let file = app.samples.get(&clip.sample);
+            heard.push(file.read(24_000.0));
+            let _ = std::fs::remove_file(&clip.sample);
+        }
+        assert_eq!(heard, [(0.5, 0.5), (0.25, 0.5)]);
+        // Saved only when chosen, and a project from before listens to the first two.
+        let saved = serde_json::to_value(&app.project.tracks[voice]).unwrap();
+        assert_eq!(saved["input"]["first"], 1);
+        let plain = serde_json::to_value(&app.project.tracks[room]).unwrap();
+        assert!(plain.get("input").is_none());
+        let loaded: crate::project::Track = serde_json::from_value(plain).unwrap();
+        assert_eq!(loaded.input, engine::InputChannels::default());
+    }
+
     /// Disarming an audio track in the middle of a take keeps what it had
     /// recorded until then; the tracks still armed go on to the end. Its take
     /// was lost without a word: the end of the take only saw the armed ones.

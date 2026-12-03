@@ -2080,10 +2080,36 @@ impl PulseApp {
         self.sync_monitor(track);
     }
 
+    /// Sets the channels of the audio input an audio track hears and records.
+    pub fn set_input_channels(&mut self, track: usize, input: engine::InputChannels) {
+        let Some(t) = self.project.tracks.get_mut(track) else { return };
+        if t.input == input {
+            return;
+        }
+        t.input = input;
+        self.status = Some(if input.stereo {
+            fill(tr("«{}» oye y graba las entradas {} (estéreo)"), &[&t.name, &input.label()])
+        } else {
+            fill(tr("«{}» oye y graba la entrada {} (mono, en el centro)"), &[&t.name, &input.label()])
+        });
+        self.sync_monitor(track);
+    }
+
+    /// The inputs an audio track can choose from: the open input's, or a
+    /// pair and its two (with the track's own, if it is further on).
+    pub fn input_choices(&self, track: usize) -> Vec<engine::InputChannels> {
+        let current = self.project.tracks.get(track).map(|t| t.input).unwrap_or_default();
+        let mut choices = engine::InputChannels::choices(self.capture.as_ref().map_or(2, |c| c.channels()));
+        if !choices.contains(&current) {
+            choices.push(current);
+        }
+        choices
+    }
+
     fn sync_monitor(&mut self, track: usize) {
         let Some(t) = self.project.tracks.get(track) else { return };
         let on = t.monitors() && t.frozen.is_none();
-        self.audio.send(Command::SetMonitor { track, on });
+        self.audio.send(Command::SetMonitor { track, on, input: t.input });
     }
 
     /// Opens the audio input (macOS asks for microphone permission the first time).
@@ -2167,7 +2193,7 @@ impl PulseApp {
 
     /// Cuts `beats` of input starting at `start` (transport beats) into a new audio clip.
     fn audio_take(&mut self, track: usize, start: f64, beats: f64) -> Option<AudioClip> {
-        let (left, right, _) = self.take_audio(start, beats, 0)?;
+        let (left, right, _) = self.take_audio(track, start, beats, 0)?;
         self.save_take(track, left, right, start, beats)
     }
 
@@ -2193,7 +2219,7 @@ impl PulseApp {
             if beats <= 0.0 {
                 continue;
             }
-            let Some((left, right, rendered)) = self.take_audio(from, beats, after) else { continue };
+            let Some((left, right, rendered)) = self.take_audio(track, from, beats, after) else { continue };
             // A stretch over beats already played is looked for after them.
             after = rendered + self.take_frames(from, to) as u64;
             if let Some(clip) = self.save_take(track, left, right, from, beats) {
@@ -2203,9 +2229,10 @@ impl PulseApp {
         clips
     }
 
-    /// The input played while `beats` from `start` were heard, from input frame
-    /// `after` on, and the frame (before latency) where `start` was rendered.
-    fn take_audio(&self, start: f64, beats: f64, after: u64) -> Option<(Vec<f32>, Vec<f32>, u64)> {
+    /// The input `track` listens to, played while `beats` from `start` were
+    /// heard, from input frame `after` on, and the frame (before latency) where
+    /// `start` was rendered.
+    fn take_audio(&self, track: usize, start: f64, beats: f64, after: u64) -> Option<(Vec<f32>, Vec<f32>, u64)> {
         let capture = self.capture.as_ref()?;
         let rate = capture.sample_rate();
         // The take is what was played while `start` was heard: the input got it this
@@ -2213,7 +2240,8 @@ impl PulseApp {
         let latency = self.audio.state().map_or(0.0, |s| s.output_latency()) + capture.latency() + self.settings.record_offset_ms as f64 / 1000.0;
         let rendered = capture.frame_at_beat_after(start, after)?;
         let first = (rendered as i64 + (latency * rate as f64).round() as i64).max(0) as u64;
-        let (left, right) = capture.extract(first, self.take_frames(start, start + beats));
+        let input = self.project.tracks.get(track).map(|t| t.input).unwrap_or_default();
+        let (left, right) = capture.extract(first, self.take_frames(start, start + beats), input);
         Some((left, right, rendered))
     }
 
@@ -2317,7 +2345,7 @@ impl PulseApp {
             if to - from <= 1e-6 {
                 continue;
             }
-            let Some((left, right, rendered)) = self.take_audio(from, to - from, after) else { continue };
+            let Some((left, right, rendered)) = self.take_audio(track, from, to - from, after) else { continue };
             // The next pass is looked for from where this one ended (the markers
             // across the wrap don't count, so landing a block off is harmless).
             after = rendered + self.take_frames(from, to) as u64;

@@ -452,10 +452,12 @@ pub enum Command {
     SetInputTrack(Option<usize>),
     /// The audio input monitored tracks play (none: silence).
     SetMonitorInput(Option<Box<MonitorInput>>),
-    /// Whether an audio track plays the audio input instead of its clips.
+    /// Whether an audio track plays the audio input instead of its clips,
+    /// and the channels of it that it plays.
     SetMonitor {
         track: usize,
         on: bool,
+        input: crate::input::InputChannels,
     },
     /// Starts recording a new clip into an empty slot at the next quantization boundary.
     RecordClip {
@@ -1944,6 +1946,8 @@ struct Track {
     armed: bool,
     /// Plays the audio input instead of its clips.
     monitor: bool,
+    /// The channels of the input it plays.
+    input: crate::input::InputChannels,
     /// Session slot being recorded into.
     recording: Option<usize>,
     record_start: f64,
@@ -2053,6 +2057,7 @@ impl Track {
             controls_sent: [f32::NAN; MIDI_CONTROLS],
             armed: false,
             monitor: false,
+            input: Default::default(),
             recording: None,
             record_start: 0.0,
             held: [None; 128],
@@ -2385,9 +2390,6 @@ pub struct Engine {
     tail_left: Vec<f32>,
     tail_right: Vec<f32>,
     monitor_input: Option<Box<MonitorInput>>,
-    /// This block of input, as stereo, for the monitored tracks.
-    monitor_left: Vec<f32>,
-    monitor_right: Vec<f32>,
     /// The group each track plays into (see [`Command::SetGroups`]), and the
     /// order tracks are processed in: the deepest first, so a group has all its
     /// tracks before it runs its own chain.
@@ -2985,8 +2987,6 @@ impl Engine {
             tail_left: vec![0.0; MAX_BLOCK],
             tail_right: vec![0.0; MAX_BLOCK],
             monitor_input: None,
-            monitor_left: vec![0.0; MAX_BLOCK],
-            monitor_right: vec![0.0; MAX_BLOCK],
             input_track: None,
             arrangement_record: false,
             limit_output: true,
@@ -3083,20 +3083,17 @@ impl Engine {
     }
 
     fn monitor(&mut self, n: usize) {
-        let (left, right) = (&mut self.monitor_left[..n], &mut self.monitor_right[..n]);
-        left.fill(0.0);
-        right.fill(0.0);
         let Some(input) = self.monitor_input.as_mut() else { return };
         let channels = input.channels.max(1);
         let ratio = (input.sample_rate / self.sample_rate) as f64;
         let wanted = (n as f64 * ratio).ceil() as usize;
-        let queued = input.samples.slots() / channels + input.pending.len();
+        let queued = input.samples.slots() / channels + input.pending.len() / channels;
         // Input that piled up while nothing listened (or the devices drifted apart)
         // would be heard late: keep only a small cushion against callback jitter.
         if queued > wanted + MONITOR_SLACK {
             let mut skip = queued - wanted - MONITOR_CUSHION;
-            let from_pending = skip.min(input.pending.len());
-            input.pending.drain(..from_pending);
+            let from_pending = skip.min(input.pending.len() / channels);
+            input.pending.drain(..from_pending * channels);
             skip -= from_pending;
             if let Ok(chunk) = input.samples.read_chunk(skip * channels) {
                 chunk.commit_all();
@@ -3107,43 +3104,44 @@ impl Engine {
         }
         // Frames this block reads: up to the one after its last position.
         let needed = (input.position + n as f64 * ratio).floor() as usize + 2;
-        let missing = needed.saturating_sub(input.pending.len()).min(input.pending.capacity() - input.pending.len());
+        let room = (input.pending.capacity() - input.pending.len()) / channels;
+        let missing = needed.saturating_sub(input.pending.len() / channels).min(room);
         let take = missing.min(input.samples.slots() / channels);
         if let Ok(chunk) = input.samples.read_chunk(take * channels) {
             let (a, b) = chunk.as_slices();
-            let mut frame = (0.0, 0.0);
-            for (k, &value) in a.iter().chain(b).enumerate() {
-                match k % channels {
-                    0 => frame = (value, value),
-                    1 => frame.1 = value,
-                    _ => {}
-                }
-                if k % channels == channels - 1 {
-                    input.pending.push(frame);
-                }
-            }
+            input.pending.extend_from_slice(a);
+            input.pending.extend_from_slice(b);
             chunk.commit_all();
         }
         let pending = &input.pending;
-        for i in 0..n {
-            let x = input.position + i as f64 * ratio;
-            let j = x as usize;
-            let t = (x - j as f64) as f32;
-            let (Some(&(l0, r0)), Some(&(l1, r1))) = (pending.get(j), pending.get(j + 1).or(pending.get(j))) else { break };
-            left[i] = l0 + (l1 - l0) * t;
-            right[i] = r0 + (r1 - r0) * t;
-        }
-        let advanced = input.position + n as f64 * ratio;
-        let used = (advanced.floor() as usize).min(input.pending.len());
-        input.pending.drain(..used);
-        input.position = if used < advanced.floor() as usize { 0.0 } else { advanced - used as f64 };
+        let frames = pending.len() / channels;
+        let position = input.position;
         let tempo_lane = self.master.automation.iter().find(|l| l.param == Param::Tempo && !l.points.is_empty());
         for track in self.tracks.iter_mut().filter(|t| t.monitor) {
             // What its clips play is done first (and replaced).
             track.run_steps(tempo_lane);
-            track.audio_left[..n].copy_from_slice(left);
-            track.audio_right[..n].copy_from_slice(right);
+            let (from_left, from_right) = track.input.pair(channels);
+            let (left, right) = (&mut track.audio_left[..n], &mut track.audio_right[..n]);
+            left.fill(0.0);
+            right.fill(0.0);
+            for i in 0..n {
+                let x = position + i as f64 * ratio;
+                let j = x as usize;
+                if j >= frames {
+                    break;
+                }
+                let next = (j + 1).min(frames - 1);
+                let t = (x - j as f64) as f32;
+                let (l0, l1) = (pending[j * channels + from_left], pending[next * channels + from_left]);
+                let (r0, r1) = (pending[j * channels + from_right], pending[next * channels + from_right]);
+                left[i] = l0 + (l1 - l0) * t;
+                right[i] = r0 + (r1 - r0) * t;
+            }
         }
+        let advanced = input.position + n as f64 * ratio;
+        let used = (advanced.floor() as usize).min(frames);
+        input.pending.drain(..used * channels);
+        input.position = if used < advanced.floor() as usize { 0.0 } else { advanced - used as f64 };
     }
 
     pub fn shared(&self) -> &SharedState {
@@ -3569,9 +3567,10 @@ impl Engine {
                     self.discard(Garbage::Monitor(old));
                 }
             }
-            Command::SetMonitor { track, on } => {
+            Command::SetMonitor { track, on, input } => {
                 if let Some(t) = self.tracks.get_mut(track) {
                     t.monitor = on;
+                    t.input = input;
                 }
             }
             Command::RecordClip { track, slot } => {
@@ -5838,7 +5837,7 @@ mod tests {
         assert!(input.slots() > SR as usize * 2 - (MONITOR_CUSHION + 512) * 2, "stale input skipped");
         assert_eq!(energy(&h.run_beats(0.02)), 0.0, "nothing monitors yet");
 
-        h.send(Command::SetMonitor { track: 0, on: true });
+        h.send(Command::SetMonitor { track: 0, on: true, input: Default::default() });
         let mut heard = Vec::new();
         for _ in 0..20 {
             for _ in 0..512 {
@@ -5851,12 +5850,46 @@ mod tests {
         let last = &heard[heard.len() - 2..];
         assert!((last[0] - 0.25).abs() < 0.05 && (last[1] + 0.25).abs() < 0.05, "{last:?}");
 
-        h.send(Command::SetMonitor { track: 0, on: false });
+        h.send(Command::SetMonitor { track: 0, on: false, input: Default::default() });
         h.run_beats(0.05);
         for _ in 0..512 * 2 {
             input.push(0.25).unwrap();
         }
         assert!(energy(&h.run_beats(0.05)) < 1e-6, "monitoring off: silent");
+    }
+
+    /// Each track monitors the channels of the input it chose: one of them
+    /// (in the middle), or a pair further on. One the input doesn't have is
+    /// its last.
+    #[test]
+    fn a_track_monitors_the_input_channels_it_chose() {
+        use crate::input::InputChannels;
+        let heard = |channels: usize, input: InputChannels| {
+            let mut h = Harness::new();
+            let (mut tx, monitor) = monitor_input(channels);
+            h.send(Command::SetMonitorInput(Some(monitor)));
+            h.send(Command::SetMonitor { track: 0, on: true, input });
+            let mut out = Vec::new();
+            for _ in 0..20 {
+                for _ in 0..512 {
+                    for c in 0..channels {
+                        tx.push(0.1 * (c + 1) as f32).unwrap();
+                    }
+                }
+                out.extend(h.run_beats(512.0 / (0.5 * SR as f64)));
+            }
+            (out[out.len() - 2], out[out.len() - 1])
+        };
+        let near = |(l, r): (f32, f32), left: f32, right: f32| (l - left).abs() < 0.02 && (r - right).abs() < 0.02;
+        let stereo = heard(4, InputChannels::default());
+        assert!(near(stereo, 0.1, 0.2), "the first two, as before: {stereo:?}");
+        let second = heard(4, InputChannels { first: 1, stereo: false });
+        assert!(near(second, 0.2, 0.2), "the second on its own, in the middle: {second:?}");
+        let pair = heard(4, InputChannels { first: 2, stereo: true });
+        assert!(near(pair, 0.3, 0.4), "{pair:?}");
+        let missing = heard(2, InputChannels { first: 6, stereo: true });
+        assert!(near(missing, 0.2, 0.2), "{missing:?}");
+        assert_eq!(InputChannels::choices(4).iter().map(|c| c.label()).collect::<Vec<_>>(), ["1+2", "3+4", "1", "2", "3", "4"]);
     }
 
     #[test]
@@ -5865,7 +5898,7 @@ mod tests {
         let (tx, rx) = RingBuffer::new(SR as usize);
         let mut input = tx;
         h.send(Command::SetMonitorInput(Some(Box::new(MonitorInput::new(rx, 1, 44_100.0)))));
-        h.send(Command::SetMonitor { track: 0, on: true });
+        h.send(Command::SetMonitor { track: 0, on: true, input: Default::default() });
         // A second of a 1 kHz tone from a 44.1 kHz microphone, as its callbacks deliver it.
         let mut heard = Vec::new();
         let mut k = 0usize;

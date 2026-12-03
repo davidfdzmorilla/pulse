@@ -369,7 +369,7 @@ Los botones de la cabecera, de izquierda a derecha:
 - **In / Auto / Off**: monitorización (solo audio); cada clic pasa al siguiente modo. Ver [[Grabar]].
 - **A**: muestra el carril de automatización. Ver [[Automatización]].
 
-Clic derecho en la cabecera: **Nombre**, **Color**, **Mostrar/Ocultar automatización**, **Mostrar/Ocultar tomas**, **Duplicar**, **Eliminar**, **Congelar**, **Convertir el tramo en audio** y **Remuestrear en una pista nueva**. Clic derecho en la cabecera del Master: **Remuestrear el Master**. Ver [[Pistas]].
+Clic derecho en la cabecera: **Nombre**, **Color**, **Mostrar/Ocultar automatización**, **Mostrar/Ocultar tomas**, **Entrada de audio** (en pistas de audio), **Duplicar**, **Eliminar**, **Congelar**, **Convertir el tramo en audio** y **Remuestrear en una pista nueva**. Clic derecho en la cabecera del Master: **Remuestrear el Master**. Ver [[Pistas]].
 
 #### Altura de las pistas
 
@@ -597,6 +597,7 @@ Junto al botón de grabar elige **Sin cuenta**, **Cuenta 1 c.**, **Cuenta 2 c.**
 ### Grabar audio
 
 - La entrada se elige en **Ajustes › Entrada (grabar audio)**. Se abre al armar una pista de audio.
+- Cada pista de audio elige qué canales de esa entrada oye y graba: clic derecho en su cabecera › **Entrada de audio**. Por defecto son **1+2 (estéreo)**. Con un micro o una guitarra en una sola entrada de la interfaz, elige esa entrada en **mono** (**1 (mono)**, **2 (mono)**…): suena y se graba en el centro, no solo por un lado. Con la entrada abierta salen todos sus canales, por parejas y de uno en uno; así dos pistas armadas graban a la vez cosas distintas (la voz por la 1, la guitarra por la 2).
 - Las grabaciones son archivos WAV en `Samples/Grabaciones`, dentro de la carpeta del proyecto. Si aún no lo has guardado, van a `Sin guardar/Grabaciones` y se mueven al guardar.
 - En el Arrangement, la toma sustituye lo que hubiera en su tramo de la pista: los clips de debajo se recortan por sus bordes. El archivo de lo que había sigue en la carpeta, y {⌘Z} lo devuelve.
 - Si desarmas una pista a mitad de una toma, se queda con lo que llevaba grabado hasta ahí y las demás pistas armadas siguen grabando.

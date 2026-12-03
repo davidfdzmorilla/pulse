@@ -43,6 +43,9 @@ struct Rendered {
 struct Part {
     id: Option<u32>,
     lanes: Vec<(u32, Vec<ArrangementClip>)>,
+    /// What was rendered: the stretch, and a little more past an edge that
+    /// cuts an audio clip in two (see [`span`]).
+    span: (f64, f64),
 }
 
 /// Bounces being rendered in the background.
@@ -78,17 +81,51 @@ fn inside(placed: &ArrangementClip, (from, to): (f64, f64)) -> bool {
     placed.start >= from - EDGE && placed.end() <= to + EDGE && placed.end() > from + EDGE
 }
 
+/// More than the cross-fade of two audio clips that follow on (and the fade
+/// at a clip's end), seconds.
+const PAD: f64 = 2.0 * engine::HANDLE_SECONDS;
+
+/// Whether `placed` is audio that plays once: cut in two, its pieces cross-fade.
+fn plays_once(placed: &ArrangementClip) -> bool {
+    matches!(&placed.clip, Clip::Audio(a) if placed.length <= a.length + 1e-9)
+}
+
+/// What is rendered of source `t` for the stretch `range`. Cut at an edge, an
+/// audio clip cross-fades with its other piece: the piece inside starts
+/// sounding a little before the edge (ends a little after). The render takes
+/// that in, on a whole frame, so the song sounds the same from the audio.
+fn span(project: &Project, t: usize, range: (f64, f64), rate: f32) -> (f64, f64) {
+    let crosses = |beat: f64| {
+        crate::groups::block(&project.tracks, t).any(|i| {
+            project.tracks[i].arrangement.iter().any(|p| !p.clip.muted() && plays_once(p) && p.start < beat - EDGE && p.end() > beat + EDGE)
+        })
+    };
+    let frames_per_beat = 60.0 / project.tempo * rate as f64;
+    let pad = (PAD * rate as f64).ceil();
+    let from = ((range.0 * frames_per_beat).floor() - pad) / frames_per_beat;
+    let to = ((range.1 * frames_per_beat).ceil() + pad) / frames_per_beat;
+    (if crosses(range.0) && from >= 0.0 { from } else { range.0 }, if crosses(range.1) { to } else { range.1 })
+}
+
 /// The project as source `t` is bounced from: soloed as a freeze renders it,
 /// its tracks playing only their clips inside the stretch (cut at its edges);
-/// a group's tracks send nothing to the returns.
-fn bounce_project(project: &Project, t: usize, range: (f64, f64)) -> Project {
+/// a group's tracks send nothing to the returns. `in_place`: the clips left
+/// out stay, silent, as they will be next to the audio (a piece inside
+/// cross-fades with them).
+fn bounce_project(project: &Project, t: usize, range: (f64, f64), in_place: bool) -> Project {
     let mut cut_project = project.clone();
     let block = crate::groups::block(&cut_project.tracks, t);
     for i in block.clone() {
         let lane = &mut cut_project.tracks[i].arrangement;
         cut(lane, range.0, project.tempo);
         cut(lane, range.1, project.tempo);
-        lane.retain(|p| inside(p, range));
+        if in_place {
+            for placed in lane.iter_mut().filter(|p| !inside(p, range)) {
+                placed.clip.set_muted(true);
+            }
+        } else {
+            lane.retain(|p| inside(p, range));
+        }
     }
     let mut render = crate::freeze::solo_project(&cut_project, t);
     for i in block.skip(1) {
@@ -166,19 +203,21 @@ impl PulseApp {
         let mut renders = Vec::new();
         let mut parts = Vec::new();
         for &source in &sources {
-            let render = match source {
-                Source::Track(t) => bounce_project(&self.project, t, range),
-                Source::Master => self.project.clone(),
+            let (render, span) = match source {
+                Source::Track(t) if resample => (bounce_project(&self.project, t, range, false), range),
+                Source::Track(t) => (bounce_project(&self.project, t, range, true), span(&self.project, t, range, rate)),
+                Source::Master => (self.project.clone(), range),
             };
             let song = crate::export::Song::of(&render);
             let commands = crate::sync::project_commands(&render, &mut self.samples, rate, &HashSet::new());
-            renders.push((commands, song));
+            renders.push((commands, song, span));
             parts.push(match source {
                 Source::Track(t) => Part {
                     id: Some(self.project.tracks[t].id),
                     lanes: crate::groups::block(&self.project.tracks, t).map(|i| (self.project.tracks[i].id, self.project.tracks[i].arrangement.clone())).collect(),
+                    span,
                 },
-                Source::Master => Part { id: None, lanes: Vec::new() },
+                Source::Master => Part { id: None, lanes: Vec::new(), span },
             });
         }
         self.samples.plugins = live;
@@ -189,9 +228,9 @@ impl PulseApp {
             let cancel = AtomicBool::new(false);
             let done: Vec<Option<Rendered>> = renders
                 .into_iter()
-                .map(|(commands, song)| {
+                .map(|(commands, song, span)| {
                     let mut map = Vec::new();
-                    crate::export::render_mapped(commands, range, song, rate, &cancel, &|_| {}, &mut map).map(|audio| Rendered { audio, map })
+                    crate::export::render_mapped(commands, span, song, rate, &cancel, &|_| {}, &mut map).map(|audio| Rendered { audio, map })
                 })
                 .collect();
             if let Ok(mut r) = shared.lock() {
@@ -271,12 +310,12 @@ impl PulseApp {
                 // Rendered following the tempo: each beat where it fell (as a freeze does).
                 let last = self.project.master.automation.iter().find(|l| l.param == Param::Tempo).and_then(|l| l.value_at(range.1)).map_or(tempo, |t| t as f64);
                 let markers = crate::freeze::warp_markers(&r.map, rate, seconds, last);
-                audio.length = markers.last().map_or(audio.length, |m| m.beat - range.0);
-                audio.warp_markers = markers.into_iter().map(|m| engine::model::WarpMarker { beat: m.beat - range.0, ..m }).collect();
+                audio.length = markers.last().map_or(audio.length, |m| m.beat - part.span.0);
+                audio.warp_markers = markers.into_iter().map(|m| engine::model::WarpMarker { beat: m.beat - part.span.0, ..m }).collect();
             }
             let length = audio.length;
             let mut track = Track::new_audio(format!("{name} ({label})"), color);
-            track.arrangement.push(ArrangementClip { start: range.0, length, clip: Clip::Audio(audio) });
+            track.arrangement.push(ArrangementClip { start: part.span.0, length, clip: Clip::Audio(audio) });
             let at = match &source {
                 Some(source) => {
                     // As loud, as far and sending as much as the source, inside its groups.
@@ -410,6 +449,52 @@ mod tests {
         app.commit_history();
         app.undo();
         assert_eq!(app.project.tracks.len(), 4, "⌘Z takes the bounce back");
+    }
+
+    /// A stretch cut out of the middle of a held sound: the song sounds the
+    /// same from the audio, at the edges too. The level wobbled there (2 dB
+    /// down, then up) for some 6 ms: the pieces left out cross-fade with a
+    /// piece that is no longer there, and the audio faded in on its own.
+    #[test]
+    fn a_stretch_cut_out_of_a_held_sound_has_no_dip_at_its_edges() {
+        let dir = std::env::temp_dir().join(format!("pulse-bounce-dip-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("tono.wav");
+        let tone: Vec<f32> = (0..(SR as usize * 8)).map(|i| (i as f32 * 220.0 * std::f32::consts::TAU / SR).sin() * 0.5).collect();
+        crate::export::write(&path, &tone, &tone, SR as u32, crate::export::BitDepth::Float32, 1.0).unwrap();
+        for tempo in [120.0, 93.0] {
+            let mut p = Project::empty();
+            p.tempo = tempo;
+            let mut track = Track::new_audio("Tono".to_string(), [0; 3]);
+            let length = 8.0 * tempo / 60.0;
+            // (As a saved clip: whatever a clip has by default.)
+            let clip: AudioClip = serde_json::from_value(serde_json::json!({
+                "name": "t", "color": [0, 0, 0], "sample": path.to_string_lossy(), "length": length, "offset": 0.0,
+                "warp": "Off", "original_bpm": tempo, "gain_db": 0.0, "transpose": 0.0, "clean": true, "aligned": true,
+            })).unwrap();
+            track.arrangement.push(ArrangementClip { start: 0.0, length, clip: Clip::Audio(clip) });
+            p.tracks = vec![track];
+            p.assign_ids();
+            let whole = (0.0, length);
+            let before = mix(&p, whole);
+            let mut app = PulseApp::headless(p);
+            app.bounce(vec![Source::Track(0)], (4.0, 8.0), false);
+            wait(&mut app);
+            let placed = &app.project.tracks[1].arrangement[0];
+            let made = if let Clip::Audio(a) = &placed.clip { a.sample.clone() } else { panic!() };
+            assert!(placed.start < 4.0 && placed.start > 3.9 && placed.end() > 8.0 && placed.end() < 8.1, "a little past the stretch: {} to {}", placed.start, placed.end());
+            let after = mix(&app.project, whole);
+            let diff = max_diff(&before, &after);
+            let _ = std::fs::remove_file(&made);
+            assert!(diff < 2e-3, "{tempo} BPM: off by {diff}");
+            // Resampling leaves the clips whole: the audio is the stretch, no more.
+            app.bounce(vec![Source::Track(0)], (4.0, 8.0), true);
+            wait(&mut app);
+            let placed = &app.project.tracks[1].arrangement[0];
+            if let Clip::Audio(a) = &placed.clip { let _ = std::fs::remove_file(&a.sample); }
+            assert_eq!(placed.start, 4.0, "{:?}", app.status);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A whole group to audio: its tracks' clips in the stretch go off, its

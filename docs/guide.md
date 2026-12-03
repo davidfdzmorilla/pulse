@@ -492,7 +492,7 @@ The **range** is that of the clips selected in the Arrangement or, if there are 
 
 1. Select the clips (or set the loop over the range).
 2. Right-click the header of the track or group › **Convert the range to audio**. With several tracks selected, it converts them all. It's also in the clips' menu: **Convert to audio on a new track**.
-3. Below each one appears an audio track with what was playing, with the same volume, pan, sends and automation, inside the same groups. The clips in that range are cut at its edges and deactivated: the song sounds the same.
+3. Below each one appears an audio track with what was playing, with the same volume, pan, sends and automation, inside the same groups. The clips in that range are cut at its edges and deactivated: the song sounds the same. If an edge cuts an audio clip in two, the new clip starts (or ends) a few milliseconds outside the range: that is the cross-fade with the piece left outside.
 
 - **Resample to a new track** does the same but touches nothing: the new track comes out muted (turn it on with its number to hear it instead of the original).
 - **Resample the Master** (right-click the Master's header): the whole song over that range, as when exporting it, on a new muted audio track.

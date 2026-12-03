@@ -531,7 +531,7 @@ What gets recorded:
 - **Audio**: one clip per armed audio track. If you move the playhead in the middle of the take, what was recorded so far stays where it is and what comes next goes to another clip, where you put the playhead.
 - **Automation**: with **A** (Automation Arm) on in the transport, the controls you move are recorded too. See [[Automation]].
 
-> Note: new material goes on top. Existing clips aren't deleted or trimmed.
+> Note: the take replaces what was in its stretch of the track, MIDI or audio: the clips under it are cut at its edges. {⌘Z} brings them back.
 
 ### Capturing what you just played
 

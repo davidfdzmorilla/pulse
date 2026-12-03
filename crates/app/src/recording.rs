@@ -1176,6 +1176,58 @@ mod tests {
         }
     }
 
+    /// A MIDI take over a clip that is already there replaces it over the
+    /// take's stretch, as an audio take does: the old clip stayed whole under
+    /// the new one, and the notes of both played.
+    #[test]
+    fn a_midi_take_replaces_what_it_is_recorded_over() {
+        use crate::midi_map::Transport;
+        use engine::model::{ArrangementClip, Clip, MidiClip, Note};
+        let mut app = crate::app::PulseApp::headless(crate::project::Project::demo());
+        let (audio, mut engine) = crate::app::Audio::detached();
+        app.audio = audio;
+        for track in &mut app.project.tracks {
+            track.armed = false;
+            track.arrangement.clear();
+        }
+        let old = MidiClip { notes: (0..12).map(|i| Note { start: i as f64, length: 0.5, pitch: 48, velocity: 0.8, chance: 1.0 }).collect(), ..MidiClip::new("antes", 12.0, [0; 3]) };
+        app.project.tracks[1].arrangement.push(ArrangementClip { start: 0.0, length: 12.0, clip: Clip::Midi(old) });
+        app.project.tempo = 120.0;
+        app.project.loop_enabled = false;
+        app.sync_all();
+        app.sync_loop();
+        let mut run = |app: &mut crate::app::PulseApp, beats: f64| {
+            let mut buffer = vec![0.0; 1024];
+            for _ in 0..((beats * 0.5 * 48_000.0) / 512.0).ceil() as usize {
+                engine.process(&mut buffer, 2);
+                app.update_recording();
+            }
+        };
+        app.audio.send(engine::Command::SetPosition(4.0));
+        run(&mut app, 0.25);
+        app.selected_target = engine::Target::Track(1);
+        app.transport(Transport::Record);
+        run(&mut app, 0.5);
+        let live = app.audio.live().unwrap();
+        live.send(engine::LiveNote::note(60, 0.8));
+        run(&mut app, 1.0);
+        live.send(engine::LiveNote::note(60, 0.0));
+        run(&mut app, 1.0);
+        app.transport(Transport::Record);
+        run(&mut app, 0.5);
+        let mut lane: Vec<(f64, f64, Vec<u8>)> = app.project.tracks[1].arrangement.iter().map(|c| {
+            let Clip::Midi(m) = &c.clip else { panic!("MIDI") };
+            let mut pitches: Vec<u8> = m.notes.iter().filter(|n| n.start < c.length).map(|n| n.pitch).collect();
+            pitches.dedup();
+            (c.start, c.length, pitches)
+        }).collect();
+        lane.sort_by(|a, b| a.0.total_cmp(&b.0));
+        assert_eq!(lane, vec![(0.0, 4.0, vec![48]), (4.0, 4.0, vec![60]), (8.0, 4.0, vec![48])], "{:?}", app.status);
+        app.commit_history();
+        app.undo();
+        assert_eq!(app.project.tracks[1].arrangement.len(), 1, "undo brings back what was there");
+    }
+
     /// Recording audio over a clip that is already there replaces it over the
     /// take's stretch: with punch in and out, a phrase in the middle of a take
     /// is done again and what is around it stays. Both played, one under the

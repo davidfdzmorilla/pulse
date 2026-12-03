@@ -2520,8 +2520,11 @@ impl PulseApp {
                     let notes = self.quantize_take(notes, start, length);
                     let expression = crate::expression::expression_note(&controls);
                     self.show_recorded_expression(&controls);
+                    let tempo = self.project.tempo;
                     let Some(t) = self.project.tracks.get_mut(track) else { continue };
                     let count = notes.len();
+                    // The take goes over what was there, as an audio take does.
+                    crate::session_rec::clear(&mut t.arrangement, start, start + length, tempo);
                     let clip = MidiClip { name: "Toma".into(), length, notes, color: t.color, envelopes: Vec::new(), groove: None, muted: false, controls };
                     t.arrangement.push(ArrangementClip { start, length, clip: Clip::Midi(clip) });
                     let index = t.arrangement.len() - 1;

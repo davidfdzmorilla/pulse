@@ -209,6 +209,10 @@ still in `0.x`, so any release may change things.
   that rings across the loop's end (a reverb's tail, a long release) keeps
   ringing. Each lap faded out and in again, a 6 ms hole in it. Tracks
   frozen before play as they did until they are frozen again.
+- Recording MIDI in the Arrangement over a clip that was already there
+  replaces it over the take's stretch, as recording audio does. The old
+  clip stayed whole under the take and the notes of both played. (Passes
+  over the loop within one take still add up.)
 - Recording audio in the Arrangement over a clip that was already there
   replaces it over the take's stretch (the clips under it are cut at its
   edges), so a punch-in redoes a phrase. The old clip stayed whole under

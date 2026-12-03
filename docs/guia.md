@@ -530,7 +530,7 @@ Lo que queda grabado:
 - **Audio**: un clip por cada pista de audio armada. Si mueves el cursor a mitad de la toma, lo grabado hasta ahí se queda en su sitio y lo siguiente va a otro clip, donde pusiste el cursor.
 - **Automatización**: con **A** (Armar automatización) encendido en el transporte, también se graban los controles que muevas. Ver [[Automatización]].
 
-> Nota: lo nuevo se pone encima. Los clips que ya había no se borran ni se recortan.
+> Nota: la toma sustituye lo que hubiera en su tramo de la pista, sea MIDI o audio: los clips de debajo se recortan por sus bordes. {⌘Z} los devuelve.
 
 ### Capturar lo que acabas de tocar
 

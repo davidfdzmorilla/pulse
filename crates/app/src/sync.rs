@@ -360,7 +360,7 @@ fn commands_from(
             Command::SetSolo { track: t, solo: track.solo },
             Command::SetArm { track: t, armed: track.armed },
             // A frozen track has no effects left to monitor through.
-            Command::SetMonitor { track: t, on: track.monitors() && new.is_some_and(|t| t.frozen.is_none()) },
+            Command::SetMonitor { track: t, on: track.monitors() && new.is_some_and(|t| t.frozen.is_none()), input: track.input },
         ]);
         commands.extend(chain_commands(project, target, old.map(|o| o.devices.as_slice()), &track.devices, samples, sample_rate));
         // A track that follows the chord track plays it again when its chords or the key change.

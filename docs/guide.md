@@ -371,7 +371,7 @@ The header buttons, from left to right:
 - **In / Auto / Off**: monitoring (audio only); each click moves to the next mode. See [[Recording]].
 - **A**: shows the automation lane. See [[Automation]].
 
-Right-click the header: **Name**, **Color**, **Show automation**/**Hide automation**, **Show takes**/**Hide takes**, **Duplicate**, **Delete**, **Freeze**, **Convert the range to audio** and **Resample to a new track**. Right-click the Master's header: **Resample the Master**. See [[Tracks]].
+Right-click the header: **Name**, **Color**, **Show automation**/**Hide automation**, **Show takes**/**Hide takes**, **Audio input** (on audio tracks), **Duplicate**, **Delete**, **Freeze**, **Convert the range to audio** and **Resample to a new track**. Right-click the Master's header: **Resample the Master**. See [[Tracks]].
 
 #### Track height
 
@@ -598,6 +598,7 @@ Next to the record button, choose **No count-in**, **Count-in 1 bar**, **Count-i
 ### Recording audio
 
 - Choose the input in **Settings › Input (audio recording)**. It opens when you arm an audio track.
+- Each audio track chooses which channels of that input it hears and records: right-click its header › **Audio input**. The default is **1+2 (stereo)**. With a mic or a guitar on a single input of your interface, choose that input in **mono** (**1 (mono)**, **2 (mono)**…): it sounds and is recorded in the middle, not on one side only. With the input open, all its channels are listed, in pairs and one by one; that way two armed tracks record different things at once (the voice on 1, the guitar on 2).
 - Recordings are WAV files in `Samples/Grabaciones`, inside the project folder. If you haven't saved the project yet, they go to `Sin guardar/Grabaciones` and are moved when you save.
 - In the Arrangement, the take replaces what was in its stretch of the track: the clips under it are cut at its edges. The file of what was there stays in the folder, and {⌘Z} brings it back.
 - If you disarm a track in the middle of a take, it keeps what it had recorded up to there, and the other armed tracks go on recording.

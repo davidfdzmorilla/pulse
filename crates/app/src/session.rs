@@ -435,6 +435,21 @@ pub(crate) fn group_marks(app: &PulseApp, painter: &egui::Painter, t: usize, rec
     }
 }
 
+/// «Entrada de audio» in an audio track's menu: the channels of the input it
+/// hears and records.
+pub(crate) fn input_items(ui: &mut egui::Ui, app: &mut PulseApp, t: usize) {
+    let current = app.project.tracks[t].input;
+    widgets::menu_button(ui, fill(tr("Entrada de audio: {}"), &[&current.label()]), |ui| {
+        for choice in app.input_choices(t) {
+            let label = if choice.stereo { fill(tr("{} (estéreo)"), &[&choice.label()]) } else { fill(tr("{} (mono)"), &[&choice.label()]) };
+            if ui.radio(choice == current, label).clicked() {
+                app.set_input_channels(t, choice);
+                ui.close();
+            }
+        }
+    });
+}
+
 /// Grouping in a track's menu.
 pub(crate) fn group_items(ui: &mut egui::Ui, group: bool, in_group: bool, selected: usize, mut act: impl FnMut(Action), t: usize) {
     ui.separator();
@@ -577,6 +592,9 @@ fn track_header(app: &mut PulseApp, ui: &mut egui::Ui, t: usize, actions: &mut V
         ui.label(tr("Color"));
         color_picker(ui, &mut track.color);
         ui.separator();
+        if app.project.tracks[t].is_audio() {
+            input_items(ui, app, t);
+        }
         let label = |one: &str, many: &str| if several { fill(many, &[&count]) } else { one.to_string() };
         if ui.button(label(tr("Duplicar pista"), tr("Duplicar {} pistas"))).clicked() {
             actions.push(Action::DuplicateTrack(t));

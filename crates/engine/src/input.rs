@@ -125,21 +125,59 @@ pub fn start_input_with(state: Arc<SharedState>, settings: &crate::audio::AudioS
     ))
 }
 
+/// The channels of the audio input a track listens to and records: a pair, or
+/// one (heard and recorded in the middle).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct InputChannels {
+    /// The first one, from 0.
+    pub first: u8,
+    pub stereo: bool,
+}
+
+impl Default for InputChannels {
+    /// The input's first two, as left and right.
+    fn default() -> Self {
+        Self { first: 0, stereo: true }
+    }
+}
+
+impl InputChannels {
+    /// Where left and right come from in an input of `channels` (one it
+    /// doesn't have: its last).
+    pub fn pair(self, channels: usize) -> (usize, usize) {
+        let last = channels.max(1) - 1;
+        let left = (self.first as usize).min(last);
+        (left, if self.stereo { (left + 1).min(last) } else { left })
+    }
+
+    /// «1+2», «3».
+    pub fn label(self) -> String {
+        if self.stereo { format!("{}+{}", self.first as usize + 1, self.first as usize + 2) } else { (self.first as usize + 1).to_string() }
+    }
+
+    /// What an input of `channels` offers: its pairs, then each on its own.
+    pub fn choices(channels: usize) -> Vec<InputChannels> {
+        let channels = channels.clamp(1, 64);
+        let pairs = (0..channels / 2).map(|k| InputChannels { first: (2 * k) as u8, stereo: true });
+        pairs.chain((0..channels).map(|k| InputChannels { first: k as u8, stereo: false })).collect()
+    }
+}
+
 /// Live input for monitoring: interleaved samples as the input callback delivers them.
 pub struct MonitorInput {
     pub(crate) samples: Consumer<f32>,
     pub(crate) channels: usize,
     pub sample_rate: f32,
-    /// Stereo input frames taken from the ring, not yet played (resampling reads
-    /// between them); allocated here, off the audio thread.
-    pub(crate) pending: Vec<(f32, f32)>,
+    /// Input frames taken from the ring (interleaved), not yet played
+    /// (resampling reads between them); allocated here, off the audio thread.
+    pub(crate) pending: Vec<f32>,
     /// Where the next output frame reads, in frames of `pending`.
     pub(crate) position: f64,
 }
 
 impl MonitorInput {
     pub(crate) fn new(samples: Consumer<f32>, channels: usize, sample_rate: f32) -> Self {
-        Self { samples, channels, sample_rate, pending: Vec::with_capacity(8192), position: 0.0 }
+        Self { samples, channels, sample_rate, pending: Vec::with_capacity(8192 * channels.max(1)), position: 0.0 }
     }
 }
 

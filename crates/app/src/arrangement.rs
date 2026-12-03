@@ -1315,6 +1315,9 @@ fn track_menu(app: &mut PulseApp, response: &egui::Response, t: usize, automatio
                 ui.close();
             }
         }
+        if app.project.tracks[t].is_audio() {
+            crate::session::input_items(ui, app, t);
+        }
         let label = |one: &str, many: &str| if several { fill(many, &[&count]) } else { one.to_string() };
         // After the view is drawn: the rest of it still reads this track.
         if ui.button(label(tr("Duplicar pista"), tr("Duplicar {} pistas"))).clicked() {

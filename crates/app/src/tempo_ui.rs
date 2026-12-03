@@ -363,7 +363,7 @@ mod tests {
 
     #[test]
     fn a_clip_follows_with_whole_bars_from_the_bar_line() {
-        let clip = AudioClip { aligned: true, clean: true, hard_start: false, seamless: false, fades: Default::default(),
+        let clip = AudioClip { aligned: true, clean: true, hard_start: false, seamless: false, hard_laps: false, fades: Default::default(),
             name: "x".into(),
             color: [0; 3],
             sample: "/x.wav".into(),
@@ -392,7 +392,7 @@ mod tests {
 
     #[test]
     fn a_varying_tempo_is_warped_bar_by_bar() {
-        let clip = AudioClip { aligned: true, clean: true, hard_start: false, seamless: false, fades: Default::default(),
+        let clip = AudioClip { aligned: true, clean: true, hard_start: false, seamless: false, hard_laps: false, fades: Default::default(),
             name: "x".into(),
             color: [0; 3],
             sample: "/x.wav".into(),
@@ -723,6 +723,33 @@ mod tests {
         let Clip::Audio(clip) = &app.project.tracks[track].arrangement[0].clip else { panic!() };
         assert_eq!((clip.original_bpm, clip.length), (150.0, 16.0), "{:?}", app.status);
         assert!(app.status.as_deref().is_some_and(|s| s.contains("150")), "{:?}", app.status);
+    }
+
+    /// A file that starts from silence comes in with its attack whole (no
+    /// fade-in at its start or its laps); one cut in the middle of a sound
+    /// fades in, or it would click.
+    #[test]
+    fn a_file_that_starts_from_silence_comes_in_with_its_attack() {
+        let dir = std::env::temp_dir().join(format!("pulse-attack-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let wave = |phase: f32| -> Vec<f32> { (0..24_000).map(|i| { let t = i as f32 / 48_000.0; (t * 100.0 * std::f32::consts::TAU + phase).sin() * (-t * 20.0).exp() }).collect() };
+        let mut app = PulseApp::headless(Project::demo());
+        let track = app.add_audio_track().unwrap();
+        for (k, (name, phase, hard)) in [("golpe", 0.0, true), ("cortado", 1.0, false)].into_iter().enumerate() {
+            let path = dir.join(format!("{name}.wav"));
+            crate::capture::write_wav(&path, &wave(phase), &wave(phase), 48_000.0).unwrap();
+            app.add_samples(vec![path], Placement::Arrangement { track, start: 8.0 * k as f64 });
+            let Clip::Audio(clip) = &app.project.tracks[track].arrangement[k].clip else { panic!() };
+            assert_eq!((clip.hard_start, clip.hard_laps), (hard, hard), "{name}");
+        }
+        // A project from before has neither: it sounds as it did.
+        let Clip::Audio(clip) = &app.project.tracks[track].arrangement[0].clip else { panic!() };
+        let mut saved = serde_json::to_value(clip).unwrap();
+        assert_eq!(saved["hard_laps"], true);
+        saved.as_object_mut().unwrap().retain(|k, _| k != "hard_start" && k != "hard_laps");
+        let old: AudioClip = serde_json::from_value(saved).unwrap();
+        assert!(!old.hard_start && !old.hard_laps);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     /// A drum loop comes in in Beats (its hits clean when the tempo differs);

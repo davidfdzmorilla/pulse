@@ -447,6 +447,16 @@ fn newer_pulse(project: &Project) -> Option<String> {
     crate::updates::newer(saved_by, crate::updates::VERSION).then(|| saved_by.to_string())
 }
 
+/// Whether a file's first frame is silent next to its loudest (40 dB under):
+/// played from there, nothing clicks without a fade-in.
+fn starts_from_silence(sample: &Sample) -> bool {
+    let peak = sample.peaks.iter().fold(0f32, |m, &(lo, hi)| m.max(lo.abs()).max(hi.abs()));
+    match (sample.left.first(), sample.right.first()) {
+        (Some(l), Some(r)) => peak > 0.0 && l.abs().max(r.abs()) <= peak * 0.01,
+        _ => false,
+    }
+}
+
 impl PulseApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         theme::apply(&cc.egui_ctx);
@@ -748,6 +758,8 @@ impl PulseApp {
     }
 
     /// Builds a clip for a file, guessing whether it is a tempo-synced loop or a one-shot.
+    /// A file that starts from silence plays its attack whole (no fade-in at
+    /// the clip's start, nor at each lap).
     pub(crate) fn new_audio_clip(&self, path: &Path, sample: &Sample, color: [u8; 3]) -> AudioClip {
         let duration = sample.duration();
         let tempo = self.project.tempo;
@@ -762,7 +774,8 @@ impl PulseApp {
             }
             None => (WarpMode::Off, tempo, ((duration * tempo / 60.0) * 4.0).ceil().max(1.0) / 4.0),
         };
-        AudioClip { aligned: true, clean: true, hard_start: false, seamless: false, fades: Default::default(),
+        let quiet = starts_from_silence(sample);
+        AudioClip { aligned: true, clean: true, hard_start: quiet, seamless: false, hard_laps: quiet, fades: Default::default(),
             envelopes: Vec::new(),
             name,
             color,
@@ -2277,7 +2290,7 @@ impl PulseApp {
         }
         let key = path.to_string_lossy().into_owned();
         self.samples.insert(key.clone(), Arc::new(Sample::from_channels(left, right, rate)));
-        Some(AudioClip { aligned: true, clean: true, hard_start: false, seamless: false, fades: Default::default(),
+        Some(AudioClip { aligned: true, clean: true, hard_start: false, seamless: false, hard_laps: false, fades: Default::default(),
             envelopes: Vec::new(),
             name,
             color: self.project.tracks[track].color,

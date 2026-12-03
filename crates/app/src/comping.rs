@@ -141,7 +141,7 @@ mod tests {
         ArrangementClip {
             start: 4.0,
             length: 4.0,
-            clip: Clip::Audio(AudioClip { aligned: true, clean: true, hard_start: false, seamless: false, fades: Default::default(),
+            clip: Clip::Audio(AudioClip { aligned: true, clean: true, hard_start: false, seamless: false, hard_laps: false, fades: Default::default(),
                 name: "Toma 3".into(),
                 color: [200, 100, 50],
                 sample: "c.wav".into(),

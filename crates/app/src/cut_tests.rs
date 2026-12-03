@@ -41,7 +41,7 @@ fn tone() -> String {
 
 fn audio(sample: &str, length: f64, warp: WarpMode, fades: Fades) -> AudioClip {
     AudioClip {
-        aligned: true, clean: true, hard_start: false, seamless: false,
+        aligned: true, clean: true, hard_start: false, seamless: false, hard_laps: false,
         fades,
         name: "a".into(),
         color: [0; 3],

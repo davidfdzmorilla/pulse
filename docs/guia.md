@@ -490,7 +490,7 @@ El **tramo** es el de los clips seleccionados en el Arrangement o, si no hay nin
 
 1. Selecciona los clips (o pon el loop sobre el tramo).
 2. Clic derecho en la cabecera de la pista o del grupo › **Convertir el tramo en audio**. Con varias pistas seleccionadas, convierte todas. También está en el menú de los clips: **Convertir en audio en una pista nueva**.
-3. Debajo de cada una sale una pista de audio con lo que sonaba, con su mismo volumen, paneo, envíos y su automatización, dentro de los mismos grupos. Los clips de ese tramo se cortan en sus bordes y quedan desactivados: la canción suena igual.
+3. Debajo de cada una sale una pista de audio con lo que sonaba, con su mismo volumen, paneo, envíos y su automatización, dentro de los mismos grupos. Los clips de ese tramo se cortan en sus bordes y quedan desactivados: la canción suena igual. Si un borde corta un clip de audio por la mitad, el clip nuevo empieza (o acaba) unos milisegundos fuera del tramo: es el fundido cruzado con el trozo que queda fuera.
 
 - **Remuestrear en una pista nueva** hace lo mismo pero no toca nada: la pista nueva sale silenciada (actívala con su número para oírla en lugar de la original).
 - **Remuestrear el Master** (clic derecho en la cabecera del Master): la canción entera en ese tramo, como al exportarla, en una pista de audio nueva silenciada.

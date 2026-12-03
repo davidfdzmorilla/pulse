@@ -294,7 +294,7 @@ mod tests {
     }
 
     fn audio_clip(path: &str) -> AudioClip {
-        AudioClip { aligned: true, clean: true, hard_start: false, seamless: false, fades: Default::default(),
+        AudioClip { aligned: true, clean: true, hard_start: false, seamless: false, hard_laps: false, fades: Default::default(),
             name: "Canción".into(),
             color: [1, 2, 3],
             sample: path.into(),

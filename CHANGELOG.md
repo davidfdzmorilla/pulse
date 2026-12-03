@@ -222,6 +222,10 @@ still in `0.x`, so any release may change things.
   replaces it over the take's stretch (the clips under it are cut at its
   edges), so a punch-in redoes a phrase. The old clip stayed whole under
   the new one and both played.
+- An imported hit or loop whose file starts from silence plays its attack
+  whole, on every lap: the 3 ms fade-in at a clip's start took the first
+  3 ms of a kick down by almost 7 dB. Files cut in the middle of a sound
+  still fade in, and clips in saved projects play as they did.
 - Reversing a loop that follows the project's key: the new clip is in the
   key it was played in and goes on following from there. It kept the old
   file's key, so the next time the loops were put in key (another loop

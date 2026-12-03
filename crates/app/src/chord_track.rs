@@ -1107,7 +1107,7 @@ mod tests {
 
     fn audio_clip(path: &str, beats: f64) -> engine::model::AudioClip {
         engine::model::AudioClip {
-            aligned: true, clean: true, hard_start: false, seamless: false,
+            aligned: true, clean: true, hard_start: false, seamless: false, hard_laps: false,
             fades: Default::default(),
             name: "Piano".into(),
             color: [0; 3],

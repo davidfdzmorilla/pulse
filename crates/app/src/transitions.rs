@@ -259,7 +259,7 @@ impl PulseApp {
         };
         let Some(track) = self.transitions_track() else { return };
         let clip = AudioClip {
-            aligned: true, clean: true, hard_start: false, seamless: false,
+            aligned: true, clean: true, hard_start: false, seamless: false, hard_laps: false,
             fades: Default::default(),
             envelopes: Vec::new(),
             name,

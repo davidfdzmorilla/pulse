@@ -1,8 +1,9 @@
-//! Buffers audio input on the UI thread and cuts recorded takes out of it.
+//! Buffers audio input and cuts recorded takes out of it. The window takes the
+//! input in as it draws; while it doesn't (hidden, minimised), a thread does.
 
 use engine::{start_input_with, AudioInput, InputHandle, Marker, SharedState};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
 
 /// Input kept while nothing is being recorded, so a take can start slightly in the past.
@@ -17,6 +18,11 @@ pub const UNFINISHED: &str = "Grabación sin terminar";
 
 /// How often the safety copy is brought up to date on the disk.
 const SAFETY_FLUSH: Duration = Duration::from_secs(1);
+
+/// How long the window may go without taking the input in before the watch
+/// does it for it, and how often the watch looks.
+const UNATTENDED: Duration = Duration::from_secs(1);
+const WATCH_EVERY: Duration = Duration::from_millis(250);
 
 /// While recording, the input also goes straight to a WAV file whose header is
 /// brought up to date every second: if Pulse closes in the middle of a take,
@@ -41,12 +47,21 @@ struct Taken<'a> {
 pub struct InputCapture {
     /// The stream (none for an input fed by hand).
     _input: Option<AudioInput>,
+    taking: Arc<Mutex<Taking>>,
+    device_name: String,
+    sample_rate: f32,
+    channels: usize,
+    pub level: f32,
+}
+
+/// The input taken so far: shared with the watch (see [`InputCapture::open`]).
+struct Taking {
     handle: InputHandle,
     /// Interleaved samples; `buffer[0]` is input frame `first_frame`.
     buffer: Vec<f32>,
     first_frame: u64,
     markers: Vec<Marker>,
-    pub level: f32,
+    level: f32,
     safety: Option<Safety>,
     /// Whether everything is being kept (recording), and the input frame it
     /// began at: a take never starts in what was heard before that.
@@ -56,17 +71,154 @@ pub struct InputCapture {
     gaps: Vec<engine::Gap>,
     /// Frames of it that fell in a recording, not told yet.
     lost: u64,
+    /// When the window last took the input in.
+    attended: Instant,
 }
 
 impl InputCapture {
+    /// Opens the input, with a watch that takes it in while the window
+    /// doesn't: hidden or minimised it is not drawn, and the input's ring
+    /// holds only so much.
     pub fn open(state: Arc<SharedState>, settings: &engine::AudioSettings) -> Result<Self, String> {
         let (input, handle) = start_input_with(state, settings)?;
-        Ok(Self::with_handle(Some(input), handle))
+        let capture = Self::with_handle(Some(input), handle);
+        let taking = Arc::downgrade(&capture.taking);
+        let watch = std::thread::Builder::new().name("pulse-input".into()).spawn(move || watch(taking));
+        if let Err(e) = watch {
+            crate::logs::note(&format!("La entrada de audio se queda sin vigilante: {e}"));
+        }
+        Ok(capture)
     }
 
     pub fn with_handle(input: Option<AudioInput>, handle: InputHandle) -> Self {
+        let (device_name, sample_rate, channels) = (handle.device_name.clone(), handle.sample_rate, handle.channels.max(1));
+        Self { _input: input, taking: Arc::new(Mutex::new(Taking::new(handle))), device_name, sample_rate, channels, level: 0.0 }
+    }
+
+    fn taking(&self) -> MutexGuard<'_, Taking> {
+        lock(&self.taking)
+    }
+
+    pub fn device_name(&self) -> &str {
+        &self.device_name
+    }
+
+    pub fn sample_rate(&self) -> f32 {
+        self.sample_rate
+    }
+
+    /// How many channels the input has.
+    pub fn channels(&self) -> usize {
+        self.channels
+    }
+
+    /// Seconds between a sound reaching the input and Pulse getting it.
+    pub fn latency(&self) -> f64 {
+        self.taking().handle.latency()
+    }
+
+    /// The input mixed to one channel, for following the voice (once; given
+    /// back with [`InputCapture::give_back_voice`]).
+    pub fn take_voice(&mut self) -> Option<engine::VoiceInput> {
+        self.taking().handle.voice.take()
+    }
+
+    pub fn give_back_voice(&mut self, voice: engine::VoiceInput) {
+        if !voice.closed() {
+            self.taking().handle.voice = Some(voice);
+        }
+    }
+
+    /// The input for the engine to monitor (once).
+    pub fn take_monitor(&mut self) -> Option<engine::MonitorInput> {
+        self.taking().handle.monitor.take()
+    }
+
+    /// Moves new input into the buffer. Unless `keep_all`, only the last few seconds are kept.
+    pub fn pump(&mut self, keep_all: bool) {
+        let mut taking = self.taking();
+        taking.attended = Instant::now();
+        taking.pump(keep_all);
+        let level = taking.level;
+        drop(taking);
+        self.level = level;
+    }
+
+    /// What the watch does when the window has not taken the input in for
+    /// `after`: takes it in as the window last asked.
+    #[cfg(test)]
+    fn attend(&self, after: Duration) {
+        self.taking().attend(after);
+    }
+
+    /// Input frames lost while recording since the last call (see
+    /// [`engine::Gap`]): silence in the take.
+    pub fn take_lost(&mut self) -> u64 {
+        std::mem::take(&mut self.taking().lost)
+    }
+
+    /// Starts copying the input to a file in `dir` (see [`Safety`]), with the
+    /// seconds already buffered (a take can start slightly in the past).
+    pub fn start_safety(&mut self, dir: &Path) -> Result<(), String> {
+        self.taking().start_safety(dir)
+    }
+
+    /// The recording ended: its takes are written, the copy goes.
+    pub fn finish_safety(&mut self) {
+        self.taking().finish_safety()
+    }
+
+    /// The recording ended but a take could not be written: the copy stays
+    /// (whole, readable) where it is, and is offered at the next start.
+    pub fn keep_safety(&mut self) -> Option<PathBuf> {
+        self.taking().keep_safety()
+    }
+
+    /// The safety copy being written, if recording.
+    pub fn safety_path(&self) -> Option<PathBuf> {
+        self.taking().safety.as_ref().map(|s| s.path.clone())
+    }
+
+    /// The safety copy is brought up to date with the next input, as when
+    /// [`SAFETY_FLUSH`] has gone by (tests don't wait it out).
+    #[cfg(test)]
+    pub fn flush_safety_soon(&mut self) {
+        if let Some(safety) = &mut self.taking().safety {
+            safety.flushed = Instant::now().checked_sub(SAFETY_FLUSH).unwrap_or(safety.flushed);
+        }
+    }
+
+    /// Input frame captured when the transport was at `beat`, from input frame
+    /// `after` on (a loop plays the same beats again on each pass).
+    pub fn frame_at_beat_after(&self, beat: f64, after: u64) -> Option<u64> {
+        self.taking().frame_at_beat_after(beat, after)
+    }
+
+    /// Stereo copy of `frames` input frames from `start`, from the channels
+    /// `input` chooses (one of them: the same on both sides); missing input
+    /// is silence.
+    pub fn extract(&self, start: u64, frames: usize, input: engine::InputChannels) -> (Vec<f32>, Vec<f32>) {
+        self.taking().extract(start, frames, input)
+    }
+}
+
+/// A watch that died holding it (a full disk, say) leaves it as it was.
+fn lock(taking: &Mutex<Taking>) -> MutexGuard<'_, Taking> {
+    taking.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Takes the input in while the window doesn't, until the input is closed.
+fn watch(taking: Weak<Mutex<Taking>>) {
+    loop {
+        std::thread::sleep(WATCH_EVERY);
+        let Some(taking) = taking.upgrade() else { return };
+        lock(&taking).attend(UNATTENDED);
+    }
+}
+
+impl Taking {
+    fn new(handle: InputHandle) -> Self {
         Self {
-            _input: input,
             handle,
             buffer: Vec::new(),
             first_frame: 0,
@@ -77,46 +229,18 @@ impl InputCapture {
             record_from: 0,
             gaps: Vec::new(),
             lost: 0,
+            attended: Instant::now(),
         }
     }
 
-    pub fn device_name(&self) -> &str {
-        &self.handle.device_name
-    }
-
-    pub fn sample_rate(&self) -> f32 {
-        self.handle.sample_rate
-    }
-
-    /// How many channels the input has.
-    pub fn channels(&self) -> usize {
-        self.handle.channels.max(1)
-    }
-
-    /// Seconds between a sound reaching the input and Pulse getting it.
-    pub fn latency(&self) -> f64 {
-        self.handle.latency()
-    }
-
-    /// The input mixed to one channel, for following the voice (once; given
-    /// back with [`InputCapture::give_back_voice`]).
-    pub fn take_voice(&mut self) -> Option<engine::VoiceInput> {
-        self.handle.voice.take()
-    }
-
-    pub fn give_back_voice(&mut self, voice: engine::VoiceInput) {
-        if !voice.closed() {
-            self.handle.voice = Some(voice);
+    /// See [`InputCapture::attend`].
+    fn attend(&mut self, after: Duration) {
+        if self.attended.elapsed() >= after {
+            self.pump(self.recording);
         }
     }
 
-    /// The input for the engine to monitor (once).
-    pub fn take_monitor(&mut self) -> Option<engine::MonitorInput> {
-        self.handle.monitor.take()
-    }
-
-    /// Moves new input into the buffer. Unless `keep_all`, only the last few seconds are kept.
-    pub fn pump(&mut self, keep_all: bool) {
+    fn pump(&mut self, keep_all: bool) {
         if keep_all && !self.recording {
             let got = (self.buffer.len() / self.handle.channels.max(1)) as u64;
             self.record_from = (self.first_frame + got).saturating_sub(RECORD_SLACK);
@@ -153,12 +277,6 @@ impl InputCapture {
         }
     }
 
-    /// Input frames lost while recording since the last call (see
-    /// [`engine::Gap`]): silence in the take.
-    pub fn take_lost(&mut self) -> u64 {
-        std::mem::take(&mut self.lost)
-    }
-
     /// Appends input as it came out of the ring, with what was lost before
     /// it where it belongs: silence while recording (the take keeps its
     /// frames); otherwise what was there is dropped, older than it by far.
@@ -190,9 +308,7 @@ impl InputCapture {
         Self::keep_safely(safety, &[part]);
     }
 
-    /// Starts copying the input to a file in `dir` (see [`Safety`]), with the
-    /// seconds already buffered (a take can start slightly in the past).
-    pub fn start_safety(&mut self, dir: &Path) -> Result<(), String> {
+    fn start_safety(&mut self, dir: &Path) -> Result<(), String> {
         std::fs::create_dir_all(dir).map_err(|e| format!("No se pudo crear {}: {e}", dir.display()))?;
         let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
         // Claimed: two takes started in the same second (two inputs, tests side
@@ -207,36 +323,19 @@ impl InputCapture {
         Ok(())
     }
 
-    /// The recording ended: its takes are written, the copy goes.
-    pub fn finish_safety(&mut self) {
+    fn finish_safety(&mut self) {
         if let Some(safety) = self.safety.take() {
             drop(safety.writer);
             let _ = std::fs::remove_file(&safety.path);
         }
     }
 
-    /// The recording ended but a take could not be written: the copy stays
-    /// (whole, readable) where it is, and is offered at the next start.
-    pub fn keep_safety(&mut self) -> Option<PathBuf> {
+    fn keep_safety(&mut self) -> Option<PathBuf> {
         let safety = self.safety.take()?;
         if let Err(e) = safety.writer.finalize() {
             crate::logs::note(&format!("La copia de seguridad de la grabación ({}) no se cerró bien: {e}", safety.path.display()));
         }
         Some(safety.path)
-    }
-
-    /// The safety copy being written, if recording.
-    pub fn safety_path(&self) -> Option<&Path> {
-        self.safety.as_ref().map(|s| s.path.as_path())
-    }
-
-    /// The safety copy is brought up to date with the next input, as when
-    /// [`SAFETY_FLUSH`] has gone by (tests don't wait it out).
-    #[cfg(test)]
-    pub fn flush_safety_soon(&mut self) {
-        if let Some(safety) = &mut self.safety {
-            safety.flushed = Instant::now().checked_sub(SAFETY_FLUSH).unwrap_or(safety.flushed);
-        }
     }
 
     /// Adds input to the safety copy, if recording (see [`Safety`]).
@@ -253,18 +352,13 @@ impl InputCapture {
         }
     }
 
-    /// Input frame captured when the transport was at `beat`, from input frame
-    /// `after` on (a loop plays the same beats again on each pass).
-    pub fn frame_at_beat_after(&self, beat: f64, after: u64) -> Option<u64> {
+    fn frame_at_beat_after(&self, beat: f64, after: u64) -> Option<u64> {
         // Not in a pass over that beat from before recording (listening first,
         // or the loop already going round), unless that is all there is.
         frame_at_beat(&self.markers, beat, after.max(self.record_from)).or_else(|| frame_at_beat(&self.markers, beat, after))
     }
 
-    /// Stereo copy of `frames` input frames from `start`, from the channels
-    /// `input` chooses (one of them: the same on both sides); missing input
-    /// is silence.
-    pub fn extract(&self, start: u64, frames: usize, input: engine::InputChannels) -> (Vec<f32>, Vec<f32>) {
+    fn extract(&self, start: u64, frames: usize, input: engine::InputChannels) -> (Vec<f32>, Vec<f32>) {
         let channels = self.handle.channels.max(1);
         let (from_left, from_right) = input.pair(channels);
         let (mut left, mut right) = (vec![0.0; frames], vec![0.0; frames]);
@@ -375,6 +469,47 @@ mod tests {
         for at in [11_000u64, 11_499] {
             assert_eq!(capture.extract(at, 1, Default::default()).0[0], at as f32, "frame {at}");
         }
+    }
+
+    /// The window not drawn while recording (Pulse hidden or minimised) takes
+    /// no input in: the watch does, so a take longer than the ring holds
+    /// misses nothing. It lost all but the ring's seconds.
+    #[test]
+    fn a_take_made_with_the_window_hidden_is_whole() {
+        let (_audio, _engine) = crate::app::Audio::detached();
+        let state = _audio.state().unwrap();
+        // Two seconds of ring at 1 kHz; each sample is its frame's number.
+        let (mut input, handle) = engine::fed_input(state, 1000.0, 1, 2);
+        let mut capture = InputCapture::with_handle(None, handle);
+        capture.pump(true);
+        // Six seconds with the window away, the watch looking in between.
+        let mut frame = 0u32;
+        for _ in 0..6 {
+            for _ in 0..10 {
+                let block: Vec<f32> = (frame..frame + 100).map(|f| f as f32).collect();
+                input.push(&block);
+                frame += 100;
+            }
+            capture.attend(Duration::ZERO);
+        }
+        capture.pump(true);
+        assert_eq!(capture.take_lost(), 0);
+        for at in [0u64, 1999, 2000, 4321, 5999] {
+            assert_eq!(capture.extract(at, 1, Default::default()).0[0], at as f32, "frame {at}");
+        }
+        // The window there, the watch leaves it to it.
+        input.push(&[7.0; 100]);
+        capture.attend(Duration::from_secs(60));
+        assert_eq!(capture.extract(6000, 1, Default::default()).0[0], 0.0);
+        // Not recording, the watch keeps only the last of it, as the window does.
+        capture.pump(false);
+        for _ in 0..6 {
+            for _ in 0..10 {
+                input.push(&[1.0; 100]);
+            }
+            capture.attend(Duration::ZERO);
+        }
+        assert!(capture.taking().buffer.len() <= IDLE_SECONDS * 1000);
     }
 
     /// A take is cut from the channels its track chose: a pair, or one of

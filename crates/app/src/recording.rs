@@ -893,7 +893,7 @@ mod tests {
             run(&mut app, 0.5);
             app.transport(Transport::Record);
             run(&mut app, 4.0);
-            let safety = app.capture.as_ref().unwrap().safety_path().expect("copied to the disk while recording").to_path_buf();
+            let safety = app.capture.as_ref().unwrap().safety_path().expect("copied to the disk while recording");
             assert!(safety.file_name().unwrap().to_string_lossy().starts_with(crate::capture::UNFINISHED));
             assert!(safety.starts_with(app.recordings_dir()));
             // What a crash would leave: readable, with the seconds recorded so far

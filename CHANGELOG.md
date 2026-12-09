@@ -193,6 +193,9 @@ still in `0.x`, so any release may change things.
 - A recording copied before the project is saved for the first time and
   pasted after it plays: the copy follows its file into the project's
   folder. It kept pointing at where the file was, and pasted silent.
+- An export whose tail is still sounding after 10 seconds (a delay with
+  its feedback nearly all the way up) fades out over its last 2 seconds.
+  It stopped dead in the middle of an echo.
 - Audio input Pulse could not attend to for more than 30 seconds (its
   window frozen or not drawing): what did not fit is lost, as before, but
   what comes after stays where it was played. It slid back by what was

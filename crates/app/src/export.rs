@@ -20,6 +20,8 @@ use std::thread::JoinHandle;
 
 /// Longest effect tail rendered after the end of the song.
 const MAX_TAIL_SECONDS: f64 = 10.0;
+/// A tail still sounding when it has to end fades out over this, its last.
+const TAIL_FADE_SECONDS: f64 = 2.0;
 /// The tail ends once the output stays below this level (-80 dBFS) for a while.
 const SILENCE: f32 = 1e-4;
 
@@ -683,6 +685,17 @@ fn render_on(
         let peak = left[from..].iter().chain(&right[from..]).fold(0f32, |p, s| p.max(s.abs()));
         quiet = if peak < SILENCE { quiet + chunk } else { 0 };
         tail += chunk;
+    }
+    // Still sounding at the most a tail lasts (a delay that hardly dies away):
+    // it fades out, not stops dead.
+    if quiet < quiet_needed {
+        let fade = ((TAIL_FADE_SECONDS * sample_rate as f64) as usize).min(tail);
+        let from = left.len() - fade;
+        for i in 0..fade {
+            let gain = (0.5 + 0.5 * (std::f64::consts::PI * (i + 1) as f64 / fade as f64).cos()) as f32;
+            left[from + i] *= gain;
+            right[from + i] *= gain;
+        }
     }
     // Trim the silent end, keeping a few milliseconds.
     let keep = left.iter().zip(&right).rposition(|(l, r)| l.abs().max(r.abs()) >= SILENCE).map_or(frames, |i| i + 1);
@@ -1626,6 +1639,33 @@ mod tests {
         let level = |from: f64, to: f64| left[(from * 48_000.0) as usize..((to * 48_000.0) as usize).min(left.len())].iter().fold(0f32, |m, s| m.max(s.abs()));
         assert!(left.len() > 6 * 48_000, "{} s", left.len() as f64 / 48_000.0);
         assert!(level(1.9, 2.4) > 0.01 && level(3.9, 4.4) > 0.005, "the echoes at 2 and 4 s");
+    }
+
+    /// A delay that hardly dies away is still sounding when the tail has to
+    /// end: the file fades out. It stopped dead in the middle of an echo.
+    #[test]
+    fn a_tail_that_does_not_die_away_fades_out() {
+        use engine::model::{ArrangementClip, Clip, DelayParams, Device, Effect, InstrumentKind, MidiClip, Note};
+        let mut project = Project::empty();
+        project.tempo = 120.0;
+        let mut track = crate::project::Track::new("Synth", [0, 0, 0], InstrumentKind::Synth(Default::default()));
+        let mut clip = MidiClip::new("A", 1.0, [0, 0, 0]);
+        clip.notes.push(Note { start: 0.0, length: 0.5, pitch: 60, velocity: 1.0, chance: 1.0 });
+        track.arrangement.push(ArrangementClip { start: 0.0, length: 1.0, clip: Clip::Midi(clip) });
+        track.devices.push(Device::new(Effect::Delay(DelayParams { time_beats: 0.5, feedback: 0.95, mix: 0.5, ping_pong: false, filter_hz: 20_000.0 })));
+        project.tracks = vec![track];
+        let mut samples = SampleCache::default();
+        let commands = sync::project_commands(&project, &mut samples, 48_000.0, &HashSet::new());
+        let (left, right) = render(commands, (0.0, 1.0), Song::of(&project), 48_000.0, &AtomicBool::new(false), &|_| {}).unwrap();
+        let level = |from: usize, to: usize| left[from..to].iter().chain(&right[from..to]).fold(0f32, |m, s| m.max(s.abs()));
+        let end = left.len();
+        // The song and the longest tail, less the faded end too low to keep.
+        assert!(end > 24_000 + 9 * 48_000 && end <= 24_000 + 10 * 48_000, "{end}");
+        assert!(level(end - 3 * 48_000, end - 2 * 48_000) > 0.01, "still sounding before the fade: {}", level(end - 3 * 48_000, end - 2 * 48_000));
+        assert!(level(end - 480, end) < 1e-4, "silent at the end: {}", level(end - 480, end));
+        // Going down all the way: no step.
+        let (third, last) = (level(end - 96_000, end - 72_000), level(end - 24_000, end));
+        assert!(last < third * 0.2, "{third} then {last}");
     }
 
     /// With tempo automation the song lasts what its tempos make it: 4 beats at

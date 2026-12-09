@@ -190,6 +190,9 @@ still in `0.x`, so any release may change things.
 - Consolidating a loop that follows the project's key, or joining several
   in the same key, keeps its key in the new file: it goes on following.
   It lost it, and stayed where it was when the song changed key.
+- Recording over the loop with Pulse hidden or minimised keeps a take for
+  every time round. The ones that went by out of sight were not takes,
+  and those kept could hold another time round's sound.
 - A recording copied before the project is saved for the first time and
   pasted after it plays: the copy follows its file into the project's
   folder. It kept pointing at where the file was, and pasted silent.

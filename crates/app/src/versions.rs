@@ -279,7 +279,11 @@ impl PulseApp {
         };
         self.capture_plugins();
         let name = if name.trim().is_empty() { format!("Versión {}", list(&dir).iter().filter(|v| !v.auto).count() + 1) } else { name.trim().to_string() };
-        self.status = Some(match add(&dir, &self.project, &name, note.trim(), false) {
+        let added = add(&dir, &self.project, &name, note.trim(), false);
+        if added.is_ok() {
+            self.tunings_saved();
+        }
+        self.status = Some(match added {
             Ok(_) => fill(tr("Versión «{}» guardada"), &[&name]),
             Err(e) => e,
         });
@@ -308,7 +312,9 @@ impl PulseApp {
         };
         self.capture_plugins();
         // Named, so the automatic ones that come after never push it out.
-        let _ = add(&dir, &self.project, &format!("Antes de volver a «{}»", version.name), "", false);
+        if add(&dir, &self.project, &format!("Antes de volver a «{}»", version.name), "", false).is_ok() {
+            self.tunings_saved();
+        }
         self.history.commit(&self.project, false);
         self.project = project;
         self.history.commit(&self.project, false);

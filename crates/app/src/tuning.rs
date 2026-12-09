@@ -85,7 +85,8 @@ pub struct Tuner {
     jobs: Vec<(String, Job)>,
     pub selected: HashSet<usize>,
     writes: Vec<std::thread::JoinHandle<()>>,
-    /// The tuned files made this session (only those may be deleted).
+    /// The tuned files made this session that no saved project or version
+    /// plays (only those may be deleted).
     made: HashSet<String>,
 }
 
@@ -270,6 +271,14 @@ impl PulseApp {
     pub fn finish_tuning_writes(&mut self) {
         for write in self.tuner.writes.drain(..) {
             let _ = write.join();
+        }
+    }
+
+    /// The project has been saved, or kept as a version: its tuned files are
+    /// on the disk's side from now on, whatever is opened or tuned after.
+    pub(crate) fn tunings_saved(&mut self) {
+        for tuning in &self.project.tunings {
+            self.tuner.made.remove(&tuning.output);
         }
     }
 

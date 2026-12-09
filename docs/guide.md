@@ -1288,7 +1288,7 @@ Like Melodyne: on a clip with a vocal, or an instrument that plays one note at a
 +++ How it works
 - The voice keeps its timbre when you move it (its vowels don't change, it doesn't sound "chipmunky") and keeps the same length. What you don't touch stays exactly the same.
 - When you let go, the clip switches to playing a new file with the tuned vocal, in the project's **Afinados** ("Tuned") folder. Copies of that clip change with it; other clips using the original recording don't.
-- When you save, tuned files that nothing uses anymore are deleted.
+- Saving deletes the tuned files of tries you never saved. Those of a saved project or of a version are kept.
 +++
 
 ### Fitting audio whose tempo varies

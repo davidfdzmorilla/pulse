@@ -39,6 +39,8 @@ pub struct ArrangementTake {
     /// current one began.
     passes: Vec<(f64, f64)>,
     pass_start: f64,
+    /// The engine's count of times round the loop, as last seen.
+    laps: u32,
     /// Past the punch-out: the engine has been told to stop recording.
     pub punched_out: bool,
     /// Where the playhead has just been sent, until the transport gets there
@@ -126,7 +128,7 @@ impl Recorder {
     }
 
     pub fn start_arrangement(&mut self, start: f64) {
-        self.arrangement = Some(ArrangementTake { start, last_position: start, seen: false, notes: Vec::new(), controls: Vec::new(), passes: Vec::new(), pass_start: start, punched_out: false, jumping: None });
+        self.arrangement = Some(ArrangementTake { start, last_position: start, seen: false, notes: Vec::new(), controls: Vec::new(), passes: Vec::new(), pass_start: start, laps: 0, punched_out: false, jumping: None });
     }
 
     /// The playhead is sent from `from` to `to` in the middle of an arrangement
@@ -237,12 +239,25 @@ impl Recorder {
             }
             if engine_recording && arriving {
             } else if engine_recording {
-                // Back at the loop's start: a pass is done.
-                if take.seen && position + 1e-6 < take.last_position {
-                    let (loop_start, loop_end) = looped.unwrap_or((position, take.last_position));
-                    take.passes.push((take.pass_start, loop_end.max(take.pass_start)));
-                    take.pass_start = loop_start;
+                // Back at the loop's start: a pass is done. Counted by the engine:
+                // the window not drawn, several go by between two looks.
+                let laps = state.laps();
+                let done = if take.seen { laps.wrapping_sub(take.laps) } else { 0 };
+                match looped {
+                    Some((loop_start, loop_end)) => {
+                        for _ in 0..done {
+                            take.passes.push((take.pass_start, loop_end.max(take.pass_start)));
+                            take.pass_start = loop_start;
+                        }
+                    }
+                    // The loop switched off on the way back.
+                    None if take.seen && position + 1e-6 < take.last_position => {
+                        take.passes.push((take.pass_start, take.last_position.max(take.pass_start)));
+                        take.pass_start = position;
+                    }
+                    None => {}
                 }
+                take.laps = laps;
                 take.seen = true;
                 take.last_position = position;
             } else if take.seen {
@@ -600,6 +615,76 @@ mod tests {
             };
             assert!((first(0) - started).abs() < 0.03, "to {to}: {} vs {started}", first(0));
             assert!((first(1) - moved).abs() < 0.03, "to {to}: {} vs {moved}", first(1));
+        }
+    }
+
+    /// The loop going round while the window is not drawn (Pulse hidden): every
+    /// pass is still a take. Passes were told from the playhead going back
+    /// between two frames, so those nobody saw were not takes, and the ones
+    /// kept held other passes' sound.
+    #[test]
+    fn passes_over_the_loop_with_the_window_hidden_are_takes_too() {
+        use crate::midi_map::Transport;
+        use engine::model::Clip;
+        let mut app = crate::app::PulseApp::headless(crate::project::Project::demo());
+        let (audio, mut engine) = crate::app::Audio::detached();
+        app.audio = audio;
+        for track in &mut app.project.tracks {
+            track.armed = false;
+            track.arrangement.clear();
+        }
+        app.project.tracks.push(crate::project::Track::new_audio("Voz", [0, 0, 0]));
+        let voice = app.project.tracks.len() - 1;
+        app.project.tracks[voice].monitor = crate::project::Monitor::Off;
+        app.project.tempo = 120.0;
+        (app.project.loop_enabled, app.project.loop_start, app.project.loop_end) = (true, 4.0, 8.0);
+        app.sync_all();
+        app.sync_loop();
+        let (mut samples, mut markers, handle) = engine::detached_input(48_000.0, 1);
+        app.capture = Some(crate::capture::InputCapture::with_handle(None, handle));
+        app.project.tracks[voice].armed = true;
+        app.audio.send(engine::Command::SetArm { track: voice, armed: true });
+        app.audio.send(engine::Command::SetPosition(2.0));
+
+        // Each input sample is the time it was captured at.
+        let frame = std::cell::Cell::new(0u64);
+        let state = app.audio.state().unwrap();
+        let mut run = |app: &mut crate::app::PulseApp, beats: f64, drawn: bool| {
+            let mut buffer = vec![0.0; 1024];
+            for _ in 0..((beats * 0.5 * 48_000.0) / 512.0).round() as usize {
+                let beat = state.position();
+                let playing = state.playing.load(Ordering::Relaxed);
+                engine.process(&mut buffer, 2);
+                let _ = markers.push(engine::Marker { frame: frame.get(), beat, playing });
+                for i in 0..512 {
+                    let _ = samples.push((frame.get() + i) as f32 / 48_000.0);
+                }
+                frame.set(frame.get() + 512);
+                if drawn {
+                    app.update_recording();
+                }
+            }
+        };
+        run(&mut app, 0.5, true);
+        let started = frame.get() as f32 / 48_000.0;
+        app.transport(Transport::Record);
+        // Into the first pass; hidden until further on in the third (the
+        // playhead is then ahead of where it was last seen); the fourth, half.
+        run(&mut app, 2.0 + 1.0, true);
+        run(&mut app, 4.0 + 4.0 + 2.0, false);
+        run(&mut app, 1.0 + 2.0, true);
+        app.transport(Transport::Record);
+        run(&mut app, 0.5, true);
+        assert!(!app.is_arrangement_recording());
+
+        let lane = app.project.tracks[voice].arrangement.clone();
+        assert_eq!(lane.iter().map(|c| (c.start, c.length)).collect::<Vec<_>>(), vec![(2.0, 2.0), (4.0, 4.0)]);
+        let Clip::Audio(looped) = &lane[1].clip else { panic!() };
+        assert_eq!(looped.takes.len(), 4, "three passes and the half one");
+        // Pass k began 2 + 4k beats (1 + 2k seconds) after recording started.
+        for (k, take) in looped.takes.iter().enumerate() {
+            let (first, expected) = (app.samples.get(take).read(0.0).0, started + 1.0 + 2.0 * k as f32);
+            assert!((first - expected).abs() < 0.02, "take {k}: {first} vs {expected}");
         }
     }
 

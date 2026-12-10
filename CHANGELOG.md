@@ -193,6 +193,9 @@ still in `0.x`, so any release may change things.
 - Recording audio with Pulse hidden or minimised keeps the whole take. The
   window took the input in only as it drew, so past 30 seconds out of
   sight the rest was lost (silence in the take, and a warning).
+- A MIDI controller assigned to a transport button and then to a knob no
+  longer does both the next time Pulse opens: the button's assignment
+  stayed in the settings file.
 - Consolidating a loop that follows the project's key, or joining several
   in the same key, keeps its key in the new file: it goes on following.
   It lost it, and stayed where it was when the song changed key.

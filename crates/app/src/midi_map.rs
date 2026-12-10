@@ -341,14 +341,16 @@ impl PulseApp {
     pub fn assign(&mut self, cc: u8, control: Control) {
         let add = self.learn.add;
         let keep = |m: &Mapping| m.control != control && (m.cc != cc || add);
+        let transport = self.learn.transport.clone();
         self.project.midi_map.retain(keep);
         self.learn.transport.retain(keep);
         match control {
-            Control::Transport(_) => {
-                self.learn.transport.push(Mapping::new(cc, control));
-                self.learn.save_transport();
-            }
+            Control::Transport(_) => self.learn.transport.push(Mapping::new(cc, control)),
             _ => self.project.midi_map.push(Mapping::new(cc, control)),
+        }
+        // Also when a transport button's controller went to something else.
+        if self.learn.transport != transport {
+            self.learn.save_transport();
         }
         self.sync_midi_map();
         let count = self.mappings().iter().filter(|m| m.cc == cc).count();
@@ -655,6 +657,24 @@ mod tests {
         // Headless apps neither read nor write the user's transport assignments.
         assert!(app.learn.transport.is_empty() && app.learn.path.is_none());
         app
+    }
+
+    /// A transport button's controller linked to a knob of the project instead:
+    /// the button's assignment is gone from the file too (it stayed there, and
+    /// the next time Pulse opened the controller did both).
+    #[test]
+    fn a_transport_controller_given_to_a_knob_is_forgotten_on_disk() {
+        let mut app = app();
+        let path = std::env::temp_dir().join(format!("pulse-midi-transport-{}.json", std::process::id()));
+        app.learn.path = Some(path.clone());
+        app.assign(20, Control::Transport(Transport::Play));
+        let kept: Vec<Mapping> = crate::store::read_json(&path);
+        assert_eq!(kept.len(), 1);
+        app.assign(20, Control::Macro(0));
+        assert!(app.learn.transport.is_empty());
+        let kept: Vec<Mapping> = crate::store::read_json(&path);
+        let _ = std::fs::remove_file(&path);
+        assert!(kept.is_empty(), "still in the file: {kept:?}");
     }
 
     /// A controller message from the keyboard, as the MIDI thread hands it over.

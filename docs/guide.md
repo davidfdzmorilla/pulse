@@ -3366,7 +3366,7 @@ Every 30 seconds, if there are unsaved changes, Pulse saves a separate copy. You
 
 If Pulse closes without saving or asking (a crash, the computer shuts down), when you open it again it asks if you want to recover the changes:
 
-- **Recover**: brings the project back as it was at the last autosave, marked as unsaved. Save it with {⌘S} to keep it.
+- **Recover**: brings the project back as it was at the last autosave, marked as unsaved. Save it with {⌘S} to keep it. The copy stays until you save: if Pulse closes again before that, it asks again.
 - **Discard**: sets it aside as `descartado.pulse` in the same folder, just in case, until next time.
 
 Recordings are protected too: while you record audio, what comes in is written to disk as it goes. If Pulse closes halfway, the take keeps what was recorded up to that moment.

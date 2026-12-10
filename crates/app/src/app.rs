@@ -2703,6 +2703,11 @@ impl PulseApp {
     pub(crate) fn replace_project(&mut self, project: Project, file: Option<PathBuf>) {
         // The changes being replaced were saved or let go (see `may_discard`).
         self.clear_recovery();
+        self.put_project(project, file);
+    }
+
+    /// [`Self::replace_project`], leaving the recovery copy as it is.
+    pub(crate) fn put_project(&mut self, project: Project, file: Option<PathBuf>) {
         self.audio.send(Command::Stop);
         self.project = project;
         // What the assistant kept to compare with was of the other.

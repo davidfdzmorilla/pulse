@@ -213,7 +213,9 @@ impl PulseApp {
             }
         };
         let saved = info.original.as_deref().and_then(|p| Project::load(p).ok());
-        self.replace_project(project, info.original.clone());
+        // The copy stays as it is until saved: if Pulse closes again while this
+        // loads, it is still there.
+        self.put_project(project, info.original.clone());
         // The copy was written by this Pulse, the file by whichever saved it:
         // saving over a newer Pulse's file still asks first.
         if let Some(saved) = &saved {
@@ -221,10 +223,6 @@ impl PulseApp {
         }
         // Unsaved until saved: against the file as it is on the disk.
         self.saved = saved.unwrap_or_else(Project::empty);
-        // replace_project let the old copy go: this one stays until saved.
-        if let Err(e) = recovery.write(&self.project, &info) {
-            crate::logs::note(&format!("No se pudo autoguardar: {e}"));
-        }
         let mut status = fill(tr("Recuperados los cambios de «{}»: guárdalos (⌘S) para conservarlos"), &[&info.name()]);
         if let Some(unfinished) = unfinished {
             status += &format!(" · {unfinished}");
@@ -374,6 +372,33 @@ mod tests {
         next.save_to_path(&file);
         assert_eq!(recovery.pending(), None, "saved: nothing to recover");
         assert_eq!(Project::load(&file).unwrap().tempo, 141.0);
+        let _ = std::fs::remove_dir_all(&recovery.dir);
+        let _ = std::fs::remove_dir_all(file.parent().unwrap().parent().unwrap());
+    }
+
+    /// Recovering leaves the copy alone until the project is saved: it used to be
+    /// deleted before the project loaded and written again after, so a Pulse that
+    /// closed again while loading it lost the changes for good.
+    #[test]
+    fn recovering_does_not_touch_the_copy() {
+        let recovery = scratch("untouched");
+        let (mut app, file) = app_with(&recovery, "untouched");
+        app.project.tempo = 141.0;
+        autosave_now(&mut app);
+        drop(app);
+        // A mark that only survives if the file is never written again.
+        let mut copy = std::fs::read_to_string(recovery.project_path()).unwrap();
+        copy.push_str("\n\n");
+        std::fs::write(recovery.project_path(), &copy).unwrap();
+        let mut next = PulseApp::headless(Project::demo());
+        next.recovery = Some(recovery.clone());
+        next.answers.push_back(crate::commands::Answer::Save);
+        assert!(next.offer_recovery());
+        assert_eq!(next.project.tempo, 141.0);
+        assert_eq!(std::fs::read_to_string(recovery.project_path()).unwrap(), copy, "deleted and written again");
+        assert!(recovery.pending().is_some());
+        next.save_to_path(&file);
+        assert_eq!(recovery.pending(), None, "saved: nothing to recover");
         let _ = std::fs::remove_dir_all(&recovery.dir);
         let _ = std::fs::remove_dir_all(file.parent().unwrap().parent().unwrap());
     }

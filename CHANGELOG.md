@@ -187,6 +187,9 @@ still in `0.x`, so any release may change things.
 
 ### Fixed
 
+- Recovering unsaved changes keeps the autosaved copy until you save. It
+  was deleted before the project loaded and written again after, so if
+  Pulse closed again while loading it the changes were gone for good.
 - Recording audio with Pulse hidden or minimised keeps the whole take. The
   window took the input in only as it drew, so past 30 seconds out of
   sight the rest was lost (silence in the take, and a warning).

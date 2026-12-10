@@ -3369,7 +3369,7 @@ Cada 30 segundos, si hay cambios sin guardar, Pulse guarda una copia aparte. Tu 
 
 Si Pulse se cierra sin guardar ni preguntar (un fallo, el ordenador se apaga), al abrirlo otra vez pregunta si quieres recuperar los cambios:
 
-- **Recuperar**: vuelve el proyecto tal como estaba en el último autoguardado, marcado como sin guardar. Guárdalo con {⌘S} para conservarlo.
+- **Recuperar**: vuelve el proyecto tal como estaba en el último autoguardado, marcado como sin guardar. Guárdalo con {⌘S} para conservarlo. La copia sigue ahí hasta que guardas: si Pulse vuelve a cerrarse antes, pregunta otra vez.
 - **Descartar**: lo aparta como `descartado.pulse` en la misma carpeta, por si acaso, hasta la próxima vez.
 
 Las grabaciones también se protegen: mientras grabas audio, lo que entra se va escribiendo a disco. Si Pulse se cierra a mitad, la toma queda con lo grabado hasta ese momento.

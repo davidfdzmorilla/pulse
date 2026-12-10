@@ -3006,6 +3006,7 @@ impl PulseApp {
                 }
                 self.project.saved_by = crate::project::SavedBy(Some(crate::updates::VERSION.into()));
                 self.saved = self.project.clone();
+                self.tunings_saved();
                 self.forget_plugin_edits();
                 self.clear_recovery();
                 let mut status = fill(tr("Guardado en {}"), &[&path.display()]);

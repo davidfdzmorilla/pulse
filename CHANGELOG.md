@@ -208,6 +208,10 @@ still in `0.x`, so any release may change things.
   lost, for good, so every take from then on came out early by that much.
   Inside a take the hole is silence, and the status line says how long it
   is.
+- A voice tuned note by note and saved with its project, or kept in a
+  version, keeps its tuned file. Saving deleted the tuned files made in the
+  session that the project being saved no longer played: another project's,
+  opened before, or an earlier version's.
 - Tuner: a voice coming in after a silence (a breath, the transport
   stopped) goes to the note of the scale it is nearest. Between two notes,
   it went to one or the other by where in its wave it came in, and stayed

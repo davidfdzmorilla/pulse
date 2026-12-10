@@ -177,6 +177,58 @@ fn saving_keeps_what_is_used_and_deletes_the_rest() {
     assert_eq!(again.tunings[0].output, new);
 }
 
+/// A tuned voice saved with its project stays when another project is
+/// opened and saved in the same session. Saving deleted every tuned file
+/// made in the session that the project being saved didn't play: the first
+/// project's voice was gone the next time it was opened.
+#[test]
+fn another_projects_save_leaves_a_saved_tuned_voice_alone() {
+    let (mut app, source) = app("tuning-two-projects");
+    let notes = open(&mut app, &source);
+    let mut tuned = notes.clone();
+    tuned[0].target = 56.0;
+    app.apply_tuning(VOICE, tuned).unwrap();
+    let voice = playing(&app, 0, 0);
+    let first = app.file.clone().unwrap();
+    app.save_to_path(&first);
+    assert!(std::path::Path::new(&voice).exists());
+    // Another project, saved.
+    let second = first.with_file_name("otro.pulse");
+    app.replace_project(Project::empty(), None);
+    app.save_to_path(&second);
+    assert!(std::path::Path::new(&voice).exists(), "the first project's tuned voice was deleted");
+    assert!(crate::library::missing_files(&Project::load(&first).unwrap()).is_empty());
+}
+
+/// A version keeps its tuned voice: going back to it plays. The file went
+/// when the project moved on to another tuning and no undo step held it.
+#[test]
+fn a_versions_tuned_voice_is_kept() {
+    let (mut app, source) = app("tuning-versions");
+    // In a folder of its own: it has versions.
+    let file = app.file.clone().unwrap().with_file_name("voz").join("voz.pulse");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    app.file = Some(file.clone());
+    let notes = open(&mut app, &source);
+    let mut tuned = notes.clone();
+    tuned[0].target = 56.0;
+    app.apply_tuning(VOICE, tuned).unwrap();
+    app.save_to_path(&file);
+    let versions = crate::versions::folder(&file).unwrap();
+    let kept = crate::versions::list(&versions);
+    assert_eq!(kept.len(), 1);
+    // (Saved, the voice is in the project's folder.)
+    let source = app.project.tunings[0].source.clone();
+    let mut tuned = open(&mut app, &source);
+    tuned[0].target = 58.0;
+    app.apply_tuning(VOICE, tuned).unwrap();
+    // No step to go back to the first tuning.
+    app.history.reset(&app.project);
+    app.save_to_path(&file);
+    let back = crate::versions::load(&versions, &kept[0]).unwrap();
+    assert_eq!(crate::library::missing_files(&back), Vec::<String>::new(), "the version's tuned voice was deleted");
+}
+
 /// The editor draws, analysing and with its notes, without a window.
 #[test]
 fn the_editor_draws() {

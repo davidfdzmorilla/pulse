@@ -1287,7 +1287,7 @@ Como Melodyne: en un clip con una voz, o un instrumento que toque una nota a la 
 +++ Cómo funciona
 - La voz conserva su timbre al moverla (sus vocales no cambian, no suena «a ardilla») y dura lo mismo. Lo que no tocas queda exactamente igual.
 - Al soltar, el clip pasa a sonar un archivo nuevo con la voz afinada, en la carpeta **Afinados** del proyecto. Las copias de ese clip cambian con él; otros clips que usen la grabación original, no.
-- Al guardar se borran los archivos afinados que ya no usa nada.
+- Al guardar se borran los archivos afinados de las pruebas que no llegaste a guardar. Los de un proyecto guardado o de una versión se conservan.
 +++
 
 ### Ajustar un audio cuyo tempo varía

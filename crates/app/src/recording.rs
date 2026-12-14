@@ -1001,6 +1001,50 @@ mod tests {
     /// Pitch bend and the wheel played while recording a session clip, on a real
     /// engine run by hand: they become the clip's lanes, in clip time, thinned,
     /// and the clip plays them back.
+    /// A long take played with the window hidden (nothing reads what the engine
+    /// captures until it is drawn again) keeps every note: past 4096 the rest
+    /// were dropped.
+    #[test]
+    fn a_long_midi_take_with_the_window_hidden_keeps_every_note() {
+        let mut app = crate::app::PulseApp::headless(crate::project::Project::demo());
+        let (audio, mut engine) = crate::app::Audio::detached();
+        app.audio = audio;
+        for track in &mut app.project.tracks {
+            track.armed = false;
+            track.clips = Default::default();
+        }
+        app.project.tempo = 120.0;
+        app.sync_all();
+        let mut buffer = vec![0.0; 1024];
+        app.toggle_arm(1);
+        app.record_slot(1, 0);
+        for _ in 0..94 {
+            engine.process(&mut buffer, 2);
+            app.update_recording();
+        }
+        assert!(app.recorder.session.first().and_then(|t| t.start).is_some(), "the take started");
+        let live = app.audio.live().unwrap();
+        // Out of sight: the engine goes on, the window does not.
+        const PLAYED: usize = 6000;
+        for i in 0..PLAYED {
+            live.send(engine::LiveNote::note(48 + (i % 24) as u8, 0.8));
+            engine.process(&mut buffer, 2);
+            live.send(engine::LiveNote::note(48 + (i % 24) as u8, 0.0));
+            engine.process(&mut buffer, 2);
+        }
+        let mut run = |app: &mut crate::app::PulseApp, blocks: usize| {
+            for _ in 0..blocks {
+                engine.process(&mut buffer, 2);
+                app.update_recording();
+            }
+        };
+        run(&mut app, 10);
+        app.stop_session_recording(1);
+        run(&mut app, 600);
+        let Some(engine::model::Clip::Midi(clip)) = &app.project.tracks[1].clips[0] else { panic!("a recorded clip") };
+        assert_eq!(clip.notes.len(), PLAYED);
+    }
+
     #[test]
     fn the_bend_and_the_wheel_played_while_recording_become_the_clips_lanes() {
         use engine::model::MidiControl;

@@ -275,18 +275,23 @@ pub fn start_with(settings: &AudioSettings) -> Result<(AudioOutput, EngineHandle
     Ok((AudioOutput { _stream: stream }, handle))
 }
 
+/// Notes and controllers recorded that the UI has not read yet. It reads them as
+/// it draws: room for a long take played with the window hidden (hours of
+/// notes, over half an hour of a wheel or aftertouch that never rests).
+const RECORDED_NOTES: usize = 1 << 16;
+const RECORDED_CONTROLS: usize = 1 << 18;
+
 /// An engine and its handle with no audio device: whoever holds the engine calls
 /// [`Engine::process`] (tests drive it by hand).
 pub fn detached(sample_rate: f32) -> (Engine, EngineHandle) {
     let (command_tx, command_rx) = RingBuffer::new(crate::engine::COMMAND_QUEUE);
     let (garbage_tx, garbage_rx) = RingBuffer::new(crate::engine::GARBAGE_QUEUE);
     let (live_tx, live_rx) = RingBuffer::new(1024);
-    let (recorded_tx, recorded_rx) = RingBuffer::new(4096);
+    let (recorded_tx, recorded_rx) = RingBuffer::new(RECORDED_NOTES);
     let (mut engine, state) = Engine::new(sample_rate, command_rx, live_rx, recorded_tx, garbage_tx);
     let (kernel_tx, kernel_rx) = RingBuffer::new(crate::convolution::DELIVERIES);
     engine.set_kernel_queue(kernel_rx);
-    // Room for a few seconds of a controller sending all it can.
-    let (controls_tx, controls_rx) = RingBuffer::new(16_384);
+    let (controls_tx, controls_rx) = RingBuffer::new(RECORDED_CONTROLS);
     engine.set_control_queue(controls_tx);
     let handle = EngineHandle {
         reverbs: crate::convolution::KernelBuilder::new(kernel_tx),

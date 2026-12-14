@@ -196,6 +196,9 @@ still in `0.x`, so any release may change things.
 - A MIDI controller assigned to a transport button and then to a knob no
   longer does both the next time Pulse opens: the button's assignment
   stayed in the settings file.
+- Recording MIDI with Pulse hidden or minimised keeps a long take whole.
+  Past 4096 notes (or some 16 000 moves of a wheel, the bend or
+  aftertouch) out of sight, the rest was dropped without a word.
 - Consolidating a loop that follows the project's key, or joining several
   in the same key, keeps its key in the new file: it goes on following.
   It lost it, and stayed where it was when the song changed key.

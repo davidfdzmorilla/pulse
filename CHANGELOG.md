@@ -199,6 +199,8 @@ still in `0.x`, so any release may change things.
 - Recording MIDI with Pulse hidden or minimised keeps a long take whole.
   Past 4096 notes (or some 16 000 moves of a wheel, the bend or
   aftertouch) out of sight, the rest was dropped without a word.
+- Changes undone back to the saved project are no longer offered for
+  recovery after Pulse closes by itself: their autosaved copy stayed.
 - Consolidating a loop that follows the project's key, or joining several
   in the same key, keeps its key in the new file: it goes on following.
   It lost it, and stayed where it was when the song changed key.

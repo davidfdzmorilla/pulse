@@ -3510,7 +3510,7 @@ If the project has named versions (see [[Project versions]]), tick under **Versi
 | **MP3** | Listening and sharing | 192, 256 or 320 kbps |
 
 - All three, at **44.1** or **48 kHz**.
-- **Normalize**: brings the peak to a value. Not available for stems.
+- **Normalize**: brings the peak to a value. Not available for stems. By sections, all get the same gain (the one that brings the loudest to that value), so they keep their levels against each other.
 
 > Note: an MP3 comes out normalized, at most to −1 dBFS: decoding it raises it slightly, and at 0 it would clip.
 

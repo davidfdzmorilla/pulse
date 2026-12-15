@@ -189,6 +189,9 @@ still in `0.x`, so any release may change things.
 
 - Undoing or redoing while recording with Automation Arm on no longer
   writes automation: what the undo changed was taken for knobs moved.
+- Changing a track's instrument clears its clips' envelopes of the old
+  instrument's knobs, as it does the track's automation. They stayed and
+  moved whichever knob of the new instrument had the same position.
 - Reordering or removing a device, or moving or deleting a track, while
   recording with Automation Arm on no longer writes automation nobody
   played: each knob was taken for the one that had been in its place.

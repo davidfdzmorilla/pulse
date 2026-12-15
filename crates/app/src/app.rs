@@ -1506,6 +1506,22 @@ impl PulseApp {
             self.automation_mut(target).retain(|l| !matches!(l.param, Param::Instrument(_)));
             self.overridden.retain(|(t, p)| !(*t == target && matches!(p, Param::Instrument(_))));
             self.sync_automation(target);
+            // Nor do its clips' envelopes of those parameters.
+            let drop = |clip: &mut engine::model::Clip| {
+                let lanes = clip.envelopes_mut();
+                let before = lanes.len();
+                lanes.retain(|l| !matches!(l.param, Param::Instrument(_)));
+                lanes.len() != before
+            };
+            let t = &mut self.project.tracks[track];
+            let slots: Vec<usize> = t.clips.iter_mut().enumerate().filter_map(|(slot, clip)| clip.as_mut().is_some_and(&drop).then_some(slot)).collect();
+            let placed = t.arrangement.iter_mut().fold(false, |any, p| drop(&mut p.clip) || any);
+            for slot in slots {
+                self.sync_clip(track, slot);
+            }
+            if placed {
+                self.sync_arrangement(track);
+            }
         }
     }
 

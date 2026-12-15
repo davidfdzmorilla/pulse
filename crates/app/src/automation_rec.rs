@@ -298,6 +298,35 @@ mod tests {
         assert_eq!(app.finish_automation_take(), 0);
     }
 
+    /// A clip's envelope of an effect's knob follows the effect when the chain
+    /// changes, as the track's automation does (it stayed on the position: on
+    /// the effect that came to be there, or on none).
+    #[test]
+    fn a_clips_envelope_follows_its_device_when_the_chain_changes() {
+        use engine::model::{AutomationLane, Device, Effect};
+        let mut app = PulseApp::headless(Project::demo());
+        app.add_device(Target::Track(0), Device::new(Effect::Delay(Default::default())));
+        app.add_device(Target::Track(0), Device::new(Effect::Reverb(Default::default())));
+        let last = app.project.tracks[0].devices.len() - 1;
+        assert!(last >= 2);
+        let mut lane = AutomationLane::new(Param::Device { device: last, param: 0 });
+        lane.points.push(AutomationPoint { beat: 0.0, value: 0.5, curve: 0.0 });
+        let mut placed = app.project.tracks[0].clips[0].clone().expect("a clip");
+        placed.envelopes_mut().push(lane.clone());
+        app.project.tracks[0].clips[0].as_mut().unwrap().envelopes_mut().push(lane);
+        app.project.tracks[0].arrangement.push(engine::model::ArrangementClip { start: 0.0, length: 4.0, clip: placed });
+        let params = |app: &PulseApp| -> Vec<Param> {
+            let t = &app.project.tracks[0];
+            t.clips[0].iter().chain(t.arrangement.iter().map(|p| &p.clip)).flat_map(|c| c.envelopes().iter().map(|l| l.param)).collect()
+        };
+        app.move_device(Target::Track(0), last, last - 1);
+        assert_eq!(params(&app), vec![Param::Device { device: last - 1, param: 0 }; 2], "swapped");
+        app.remove_device(Target::Track(0), 0);
+        assert_eq!(params(&app), vec![Param::Device { device: last - 2, param: 0 }; 2], "one before it removed");
+        app.remove_device(Target::Track(0), last - 2);
+        assert_eq!(params(&app), Vec::new(), "its own device removed");
+    }
+
     #[test]
     fn moves_while_recording_become_automation_replacing_their_span() {
         let mut app = PulseApp::headless(Project::demo());

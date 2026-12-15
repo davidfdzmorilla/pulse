@@ -23,8 +23,8 @@ lost. It is released when all of this holds:
 | Windows published, or 1.0 said plainly to be macOS only | Windows packages are not attached to releases (see Platforms) |
 | The updater checked end to end on every platform published | Not checked for 1.0 |
 
-The way there: 0.2.0 next, a minor version for each block of features and
-patches for fixes; then a release candidate (`1.0.0-rc.1`) with features
+The way there: 0.2.0 with the next release that brings features, a minor
+version for each block of features and patches for fixes; then a release candidate (`1.0.0-rc.1`) with features
 frozen, and 1.0.0 after a couple of weeks without serious faults.
 
 ## Platforms

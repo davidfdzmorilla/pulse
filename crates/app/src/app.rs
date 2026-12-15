@@ -2674,6 +2674,8 @@ impl PulseApp {
     pub(crate) fn after_project_replaced(&mut self, before: Option<&Project>) {
         // A knob still gliding would move back what was just undone.
         self.stop_glides();
+        // Nor is it a move to record as automation.
+        self.automation_takes_see_the_project();
         if self.selected_clip.is_some_and(|c| self.clip(c).is_none()) {
             self.selected_clip = None;
         }

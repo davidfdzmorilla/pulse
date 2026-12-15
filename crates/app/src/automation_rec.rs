@@ -72,6 +72,21 @@ impl PulseApp {
         });
     }
 
+    /// After undo or redo: where the controls are now is where they were left,
+    /// not a move, and what was recorded of a control that is gone goes too.
+    pub(crate) fn automation_takes_see_the_project(&mut self) {
+        let mut arrangement = self.automation_take.take();
+        let mut clips = std::mem::take(&mut self.clip_automation);
+        clips.retain(|clip| clip.track < self.project.tracks.len());
+        for take in arrangement.iter_mut().chain(clips.iter_mut().map(|c| &mut c.take)) {
+            take.last = self.param_values(take.only);
+            take.points.retain(|key, _| take.last.contains_key(key));
+            take.passes.retain(|key, _| take.last.contains_key(key));
+        }
+        self.automation_take = arrangement;
+        self.clip_automation = clips;
+    }
+
     fn all_targets(&self) -> impl Iterator<Item = Target> {
         (0..self.project.tracks.len()).map(Target::Track).chain((0..self.project.returns.len()).map(Target::Return)).chain([Target::Master])
     }
@@ -257,6 +272,29 @@ mod tests {
         app.record_automation(3.0);
         app.delete_track(1);
         app.record_automation(4.0);
+        assert_eq!(app.finish_automation_take(), 0);
+    }
+
+    /// Undoing (or redoing) while recording moves no control either.
+    #[test]
+    fn undoing_while_recording_writes_no_automation() {
+        use engine::model::{Device, Effect};
+        let mut app = PulseApp::headless(Project::demo());
+        app.add_device(Target::Track(0), Device::new(Effect::Reverb(Default::default())));
+        app.commit_history();
+        app.start_automation_take();
+        app.record_automation(1.0);
+        app.move_device(Target::Track(0), 0, 1);
+        app.commit_history();
+        app.record_automation(2.0);
+        app.undo();
+        app.record_automation(3.0);
+        app.redo();
+        app.record_automation(4.0);
+        // And the device added before the take, gone again.
+        app.undo();
+        app.undo();
+        app.record_automation(5.0);
         assert_eq!(app.finish_automation_take(), 0);
     }
 

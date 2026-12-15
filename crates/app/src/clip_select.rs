@@ -3,7 +3,7 @@
 //! session clips dragged together land in other slots (⌥ copies them).
 
 use crate::app::{ClipRef, PulseApp, View};
-use engine::model::{ArrangementClip, Clip};
+use engine::model::{ArrangementClip, Clip, Effect, InstrumentKind, Param};
 use crate::i18n::{fill, tr};
 use crate::theme;
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
@@ -38,9 +38,54 @@ pub struct CopiedClip {
     pub start: f64,
     pub length: f64,
     pub clip: Clip,
+    /// What its envelopes moved on the track it was copied from.
+    pub aims: Vec<(Param, Aim)>,
+}
+
+/// What a clip's envelope of an effect's or the instrument's knob moves on its
+/// track: that kind of effect or instrument (of a plugin, which one). On
+/// another track the envelope only stays where the same thing is in its place.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Aim {
+    Effect(std::mem::Discriminant<Effect>, Option<String>),
+    Instrument(std::mem::Discriminant<InstrumentKind>, Option<String>),
 }
 
 impl PulseApp {
+    fn aim(&self, track: usize, param: Param) -> Option<Aim> {
+        let t = self.project.tracks.get(track)?;
+        let plugin = |id| self.project.plugins.iter().find(|p| p.id == id).map(|p| p.cid.clone());
+        match param {
+            Param::Device { device, .. } => {
+                let effect = t.devices.get(device)?.effect;
+                Some(Aim::Effect(std::mem::discriminant(&effect), if let Effect::Plugin(id) = effect { plugin(id) } else { None }))
+            }
+            Param::Instrument(_) => {
+                let kind = t.instrument;
+                Some(Aim::Instrument(std::mem::discriminant(&kind), if let InstrumentKind::Plugin(id) = kind { plugin(id) } else { None }))
+            }
+            _ => None,
+        }
+    }
+
+    /// What `clip`'s envelopes move on `track`, to take along (see [`Self::land`]).
+    pub(crate) fn aims(&self, track: usize, clip: &Clip) -> Vec<(Param, Aim)> {
+        clip.envelopes().iter().filter_map(|l| Some((l.param, self.aim(track, l.param)?))).collect()
+    }
+
+    /// `clip` lands on `track`: its envelopes of an effect's or the instrument's
+    /// knobs stay only where `track` has the same in that place. Left there, they
+    /// would move whatever knob another effect has in that position.
+    pub(crate) fn land(&self, clip: &mut Clip, aims: &[(Param, Aim)], track: usize) {
+        clip.envelopes_mut().retain(|lane| match lane.param {
+            Param::Device { .. } | Param::Instrument(_) => {
+                let here = self.aim(track, lane.param);
+                here.is_some() && aims.iter().find(|(p, _)| *p == lane.param).map(|(_, aim)| aim) == here.as_ref()
+            }
+            _ => true,
+        });
+    }
+
     /// Copies the selected clips.
     pub fn copy_clips(&mut self) {
         let selection = self.clip_selection();
@@ -83,7 +128,7 @@ impl PulseApp {
                     next_start += length;
                     next_start - length
                 });
-                items.push(CopiedClip { track, slot, start, length, clip: clip.clone() });
+                items.push(CopiedClip { track, slot, start, length, clip: clip.clone(), aims: self.aims(first_track + track, clip) });
             }
         }
         self.status = Some(match items.len() {
@@ -146,8 +191,10 @@ impl PulseApp {
             };
             for item in &board.items {
                 let t = first_track + item.track;
+                let mut clip = item.clip.clone();
+                self.land(&mut clip, &item.aims, t);
                 let lane = &mut self.project.tracks[t].arrangement;
-                lane.push(ArrangementClip { start: start + item.start, length: item.length, clip: item.clip.clone() });
+                lane.push(ArrangementClip { start: start + item.start, length: item.length, clip });
                 pasted.push(ClipRef::Arrangement { track: t, index: lane.len() - 1 });
             }
             let mut touched: Vec<usize> = pasted.iter().map(|c| c.track()).collect();
@@ -176,7 +223,9 @@ impl PulseApp {
                 return;
             };
             for (item, &(t, s)) in board.items.iter().zip(&places) {
-                self.project.tracks[t].clips[s] = Some(item.clip.clone());
+                let mut clip = item.clip.clone();
+                self.land(&mut clip, &item.aims, t);
+                self.project.tracks[t].clips[s] = Some(clip);
                 self.sync_clip(t, s);
                 pasted.push(ClipRef::Session { track: t, slot: s });
             }
@@ -320,6 +369,7 @@ impl PulseApp {
             self.status = Some(tr("Los clips no caben ahí").into());
             return false;
         };
+        let aims: Vec<Vec<(Param, Aim)>> = clips.iter().map(|&(t, s)| self.project.tracks[t].clips[s].as_ref().map_or(Vec::new(), |clip| self.aims(t, clip))).collect();
         // Their follow actions go with them.
         let taken: Vec<(Option<Clip>, engine::follow::Follow)> = clips
             .iter()
@@ -333,7 +383,10 @@ impl PulseApp {
                 }
             })
             .collect();
-        for (&(t, s), (clip, follow)) in to.iter().zip(taken) {
+        for ((&(t, s), (mut clip, follow)), aims) in to.iter().zip(taken).zip(aims) {
+            if let Some(clip) = &mut clip {
+                self.land(clip, &aims, t);
+            }
             self.project.tracks[t].clips[s] = clip;
             self.project.tracks[t].follow[s] = follow;
         }

@@ -1009,6 +1009,7 @@ Automation inside a clip, which repeats with it every time it plays.
 
 - **Clear envelope** removes it.
 - Envelopes are only in charge while the clip plays. When it ends, volume, pan, sends and parameters go back to what the mixer and the track's automation say.
+- When a clip goes to another track (dragged, copied or pasted), its volume, pan and send envelopes go with it. Those of an effect or of the instrument are kept only if the other track has the same effect in that place of the chain or the same instrument; otherwise they are removed.
 
 ## MIDI editor
 

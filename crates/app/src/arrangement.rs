@@ -1274,6 +1274,10 @@ fn place_clips(app: &mut PulseApp, snapshot: &[Vec<ArrangementClip>], moved: &[(
         let to = (t as isize + tracks) as usize;
         let mut clip = snapshot[t][i].clone();
         clip.start = (clip.start + beats).max(0.0);
+        if to != t {
+            let aims = app.aims(t, &clip.clip);
+            app.land(&mut clip.clip, &aims, to);
+        }
         lanes[to].push(clip);
         placed.push(ClipRef::Arrangement { track: to, index: lanes[to].len() - 1 });
     }
@@ -2653,6 +2657,56 @@ mod tests {
         }
         let lane = app.automation(target).iter().find(|l| l.param == Param::Volume).unwrap();
         assert_eq!((lane.points.len(), lane.points[0].curve), (2, 0.0));
+    }
+
+    /// A clip taken to another track (dragged, copied or pasted, in either view)
+    /// keeps its envelopes of an effect's and the instrument's knobs only where
+    /// that track has the same effect in that place and the same instrument; the
+    /// mixer's always.
+    #[test]
+    fn a_clip_on_another_track_keeps_only_the_envelopes_that_fit_it() {
+        use engine::model::{AutomationLane, Device, Effect, InstrumentKind};
+        let mut project = crate::project::Project::demo();
+        // Track 2 is like track 0; track 1 has another effect and instrument.
+        let instrument = project.tracks[0].instrument;
+        let other = [InstrumentKind::Fm(Default::default()), InstrumentKind::SuperSaw(Default::default())].into_iter().find(|k| k.label() != instrument.label()).unwrap();
+        for (t, effect, kind) in [(0, Effect::Reverb(Default::default()), instrument), (1, Effect::Delay(Default::default()), other), (2, Effect::Reverb(Default::default()), instrument)] {
+            let track = &mut project.tracks[t];
+            assert!(!track.is_audio() && !track.is_group());
+            track.devices = vec![Device::new(effect)];
+            track.instrument = kind;
+            track.arrangement.clear();
+            if t > 0 {
+                track.clips.iter_mut().for_each(|c| *c = None);
+            }
+        }
+        let all = [Param::Device { device: 0, param: 0 }, Param::Instrument(0), Param::Volume];
+        let clip = project.tracks[0].clips[0].as_mut().expect("a clip");
+        clip.envelopes_mut().clear();
+        clip.envelopes_mut().extend(all.map(|param| AutomationLane { param, points: vec![AutomationPoint { beat: 0.0, value: 0.5, curve: 0.0 }] }));
+        let placed = ArrangementClip { start: 0.0, length: 4.0, clip: clip.clone() };
+        project.tracks[0].arrangement.push(placed);
+        let mut app = PulseApp::headless(project);
+        let params = |clip: &Clip| clip.envelopes().iter().map(|l| l.param).collect::<Vec<_>>();
+        // Session clips copied across.
+        assert!(app.move_session_clips(&[(0, 0)], 1, 0, true));
+        assert!(app.move_session_clips(&[(0, 0)], 2, 0, true));
+        assert_eq!(params(app.project.tracks[1].clips[0].as_ref().unwrap()), [Param::Volume], "another effect and instrument");
+        assert_eq!(params(app.project.tracks[2].clips[0].as_ref().unwrap()), all, "the same ones");
+        // Arrangement clips dragged across (a copy, and the clip itself).
+        for (tracks, copy) in [(1, true), (2, false)] {
+            let snapshot: Vec<Vec<ArrangementClip>> = app.project.tracks.iter().map(|t| t.arrangement.clone()).collect();
+            place_clips(&mut app, &snapshot, &[(0, 0)], 0, 8.0, tracks, copy);
+        }
+        assert_eq!(params(&app.project.tracks[1].arrangement[0].clip), [Param::Volume]);
+        assert_eq!(params(&app.project.tracks[2].arrangement[0].clip), all);
+        // Copied and pasted.
+        app.set_clip_selection(vec![ClipRef::Session { track: 0, slot: 0 }]);
+        app.copy_clips();
+        app.paste_clips_at(1, 32.0);
+        app.paste_clips_at(2, 32.0);
+        assert_eq!(params(&app.project.tracks[1].arrangement.last().unwrap().clip), [Param::Volume]);
+        assert_eq!(params(&app.project.tracks[2].arrangement.last().unwrap().clip), all);
     }
 
     /// The user's case: the demo project plus an audio track with a song on the

@@ -327,6 +327,33 @@ mod tests {
         assert_eq!(params(&app), Vec::new(), "its own device removed");
     }
 
+    /// Another instrument has other knobs: a clip's envelope of the old one's
+    /// goes with it, as the track's automation does; the mixer's stay.
+    #[test]
+    fn a_clips_envelope_of_the_instrument_goes_when_the_instrument_changes() {
+        use engine::model::{AutomationLane, InstrumentKind};
+        let mut app = PulseApp::headless(Project::demo());
+        let lane = |param| {
+            let mut lane = AutomationLane::new(param);
+            lane.points.push(AutomationPoint { beat: 0.0, value: 0.5, curve: 0.0 });
+            lane
+        };
+        let mut placed = app.project.tracks[0].clips[0].clone().expect("a clip");
+        for clip in [&mut placed, app.project.tracks[0].clips[0].as_mut().unwrap()] {
+            clip.envelopes_mut().clear();
+            clip.envelopes_mut().extend([lane(Param::Instrument(0)), lane(Param::Volume)]);
+        }
+        app.project.tracks[0].arrangement.push(engine::model::ArrangementClip { start: 0.0, length: 4.0, clip: placed });
+        let other = [InstrumentKind::Fm(Default::default()), InstrumentKind::SuperSaw(Default::default())]
+            .into_iter()
+            .find(|kind| kind.label() != app.project.tracks[0].instrument.label())
+            .unwrap();
+        app.set_instrument(0, other);
+        let t = &app.project.tracks[0];
+        let params: Vec<Param> = t.clips[0].iter().chain(t.arrangement.iter().map(|p| &p.clip)).flat_map(|c| c.envelopes().iter().map(|l| l.param)).collect();
+        assert_eq!(params, vec![Param::Volume; 2]);
+    }
+
     #[test]
     fn moves_while_recording_become_automation_replacing_their_span() {
         let mut app = PulseApp::headless(Project::demo());

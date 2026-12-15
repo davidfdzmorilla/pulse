@@ -1991,6 +1991,11 @@ impl PulseApp {
         if self.project.tracks.len() <= block.len() || track >= self.project.tracks.len() {
             return;
         }
+        // Takes go by track number: it would land on another track.
+        if self.recording_anything() {
+            self.status = Some(tr("No se pueden eliminar pistas mientras se graba").into());
+            return;
+        }
         let ids = self.track_ids();
         self.project.tracks.drain(block);
         self.follow_tracks(&ids);
@@ -2005,6 +2010,10 @@ impl PulseApp {
         let block = crate::groups::block(&self.project.tracks, track);
         if self.project.tracks.len() + block.len() > MAX_TRACKS {
             self.status = Some(fill(tr("Máximo de {} pistas"), &[&MAX_TRACKS]));
+            return;
+        }
+        if self.recording_anything() {
+            self.status = Some(tr("No se pueden duplicar pistas mientras se graba").into());
             return;
         }
         // A drum sound plays on one track only: a track taking one is

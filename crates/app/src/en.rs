@@ -678,6 +678,9 @@ pub const EN: &[(&str, &str)] = &[
     ("Eliminar {} clips", "Delete {} clips"),
     ("Arrastrar: fundido (entrada o salida) · doble clic: quitarlo", "Drag: fade (in or out) · double-click: remove it"),
     ("No se pueden mover pistas mientras se graba", "Tracks can't be moved while recording"),
+    ("No se pueden eliminar pistas mientras se graba", "Tracks can't be deleted while recording"),
+    ("No se pueden duplicar pistas mientras se graba", "Tracks can't be duplicated while recording"),
+    ("No se pueden desagrupar pistas mientras se graba", "Tracks can't be ungrouped while recording"),
     ("Pista movida", "Track moved"),
     ("{} pistas movidas", "{} tracks moved"),
     // The detail panel (see `detail`, `chains`).

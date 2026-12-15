@@ -396,7 +396,7 @@ Las pistas son los carriles de la canción: cada una tiene su instrumento o su a
 - **Seleccionar**: clic en la cabecera. {⌘ clic} añade o quita; {⇧ clic} selecciona un rango.
 - **Mover**: arrastra la cabecera. Se mueven todas las seleccionadas (no mientras se graba).
 - **Nombre y color**: clic derecho en la cabecera.
-- **Duplicar pista** / **Eliminar pista**: clic derecho en la cabecera o menú **Crear**. Con varias seleccionadas, actúan sobre todas. Las copias se llaman «<nombre> copia».
+- **Duplicar pista** / **Eliminar pista**: clic derecho en la cabecera o menú **Crear**. Con varias seleccionadas, actúan sobre todas. Las copias se llaman «<nombre> copia». Tampoco mientras se graba: la toma se quedaría sin su pista.
 
 > Nota: puede haber hasta 64 pistas, y siempre queda al menos una. {⌘Z} deshace.
 

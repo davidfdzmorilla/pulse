@@ -398,7 +398,7 @@ Tracks are the song's lanes: each has its instrument or its audio, its effects a
 - **Select**: click the header. {⌘ clic} adds or removes; {⇧ clic} selects a range.
 - **Move**: drag the header. All selected tracks move (not while recording).
 - **Name and color**: right-click the header.
-- **Duplicate Track** / **Delete Track**: right-click the header or the **Create** menu. With several selected, they act on all of them. Copies are named "<name> copia".
+- **Duplicate Track** / **Delete Track**: right-click the header or the **Create** menu. With several selected, they act on all of them. Copies are named "<name> copia". Not while recording either: the take would lose its track.
 
 > Note: you can have up to 64 tracks, and there's always at least one left. {⌘Z} undoes.
 

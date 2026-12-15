@@ -187,6 +187,8 @@ still in `0.x`, so any release may change things.
 
 ### Fixed
 
+- Undoing or redoing while recording with Automation Arm on no longer
+  writes automation: what the undo changed was taken for knobs moved.
 - Reordering or removing a device, or moving or deleting a track, while
   recording with Automation Arm on no longer writes automation nobody
   played: each knob was taken for the one that had been in its place.

@@ -118,14 +118,15 @@ el commit. El número de `Cargo.toml` no se usa.
 ### Qué número toca
 
 Pulse sigue [Semantic Versioning](https://semver.org/lang/es/). Hasta la
-0.1.143 todas las publicaciones subieron el último número, hubiera o no
-funciones nuevas; desde la 0.2.0 el número dice qué trae la versión. Se decide
+0.1.144 todas las publicaciones subieron el último número, hubiera o no
+funciones nuevas; desde entonces el número dice qué trae la versión, y la
+0.2.0 será la primera que traiga algo nuevo. Se decide
 mirando **Unreleased** en `CHANGELOG.md`:
 
 | Hay en Unreleased | Comando | Ejemplo |
 |---|---|---|
-| Solo **Fixed** (o **Security**) | `scripts/release.sh patch` | 0.2.0 → 0.2.1 |
-| Algo en **Added**, **Changed** o **Removed** | `scripts/release.sh minor` | 0.2.1 → 0.3.0 |
+| Solo **Fixed** (o **Security**) | `scripts/release.sh patch` | 0.1.144 → 0.1.145 |
+| Algo en **Added**, **Changed** o **Removed** | `scripts/release.sh minor` | 0.1.145 → 0.2.0 |
 | Los criterios de la 1.0 cumplidos (ver [ROADMAP](ROADMAP.md#towards-10)) | `scripts/release.sh major` | 0.x → 1.0.0 |
 
 - Mientras Pulse esté en `0.x`, una versión menor también puede cambiar cosas

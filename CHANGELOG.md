@@ -20,408 +20,173 @@ still in `0.x`, so any release may change things.
 
 ## [Unreleased]
 
-### Added
-
-- Audio tracks choose the channels of the audio input they hear and
-  record: right-click the track's header › **Audio input**. A pair
-  (1+2, 3+4…) or one channel in mono, heard and recorded in the middle: a
-  mic on input 1 no longer comes out of the left side only, and two armed
-  tracks can record two inputs at once. Projects from before keep 1+2.
-- Saturator, Bitcrusher, EQ Three, EQ Eight and Utility: a **Presets** menu
-  in each one's header, 49 settings in all (warmth and grit, DJ band
-  kills, starting EQ curves by source, stereo fixes…). With these, every
-  effect of Pulse has factory presets. The search finds them too.
-- Delay, Reverb, Chorus, Phaser and Auto Filter: a **Presets** menu in each
-  one's header, 50 settings by use in all (vocals, synths, guitars, sweeps
-  in time, fully wet ones for a return…). The search finds them too.
-- Compressor, Limiter, Gate, Transient, De-esser and Ducker: a **Presets**
-  menu in each one's header, 47 settings by use in all (vocals, drums,
-  basses, the master, sidechain…). A preset keeps the Sidechain the device
-  had. The search finds them too.
-- Modular Synth: 20 more factory sounds (62 in all): four basses, three
-  leads, four pads, two plucks, a small FM bell, a three-sine organ,
-  three percussions, a noise swell and a pitch drop. They are short
-  stacks to start from, with a new module's clean waves and distortion.
-- Wavetable Synth: 25 more factory sounds (63 in all): five basses, five
-  leads (PWM, video game, folded, synced saw, vocal), five pads that move
-  through their tables, four plucks, three keys, a noise sweep and two
-  textures. Polychrome Synth: 25 more (59 in all): seven analog ones
-  (strings, pedal bass, pulse lead, theremin…), five harmonic ones
-  (church organ, glass bell, pan flute, clarinet, choir), four basses,
-  three leads, three pads, an analog tom and two effects. They use a new
-  synth's sound: the tuned Ladder, the clean warps, waves and Drive, and
-  the dense reverb.
-- Super Saw: 15 more factory sounds (34 in all): hardstyle, anthem and
-  mono leads; silky, string and slow pads; future bass, epic trance and
-  deep house chords; two plucks, two basses, a saw organ and a riser.
-  They use the uneven saws of a new Super Saw.
-- Acid Bass: 15 more factory sounds (32 in all): seven more acid lines
-  (Chicago, tuned resonance, hard rave, dripping…), five basses (electro,
-  warm house, dub, offbeat trance, sub square), two leads and a bubbling
-  effect. They use the tuned filter of a new Acid Bass.
-- FM Synth: 21 more factory sounds (47 in all): electric and reed pianos,
-  a clavi, a harpsichord and a celesta; a carillon, a kalimba, a koto and
-  a nylon guitar; saw, wood and house basses; saw, digital clarinet
-  and whistle leads; a trumpet and a soft brass section; string, warm and
-  glass pads, and a laser. They use the clean feedback and the
-  oversampling of a new FM Synth.
-- Reverb: a **Dense** switch, on in a new Reverb. Its tail thickens at
-  once and has no metallic ring, and it lasts as long and sounds as loud
-  as before at the same knobs. Those already in a project, the demo's and
-  the ones in the factory sounds keep the classic reverb; untick it to get
-  that one back.
-- EQ Three: a **24 dB** switch. With it, the bands are split 24 dB an
-  octave apart and a band turned all the way down is really gone, as on a
-  DJ mixer (before, it still leaked 6 dB an octave). A new EQ Three comes
-  with it on. Those already in a project, in the templates and the ones
-  the mix assistant adds keep the gentle 12 dB bands.
-- Settings → Audio: **Cores for audio**, how many cores the engine spreads
-  the tracks across (Automatic by default, as before).
-- Launch documentation: English `README.md` (Spanish in `README.es.md`),
-  `CONTRIBUTING.md` in English (original Spanish kept in
-  `CONTRIBUTING.es.md`), `docs/DOWNLOADS.md`, `docs/DEVELOPMENT.md`,
-  `docs/FIRST_CONTRIBUTIONS.md`, `docs/PROJECT_MODEL.md`, `docs/ROADMAP.md`,
-  `docs/GITHUB_COMMUNITY_SETUP.md`, `docs/DEMO_VIDEO_PLAN.md` and the launch
-  audit and report.
-- Community files: `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1),
-  `SECURITY.md`, issue forms (bug, feature, plugin compatibility,
-  installation/platform) and a pull request template.
-- CI: macOS (Apple Silicon) workflow that builds and tests every pull
-  request and packages an ad hoc-signed test build on `main`. Windows and
-  macOS CI artifacts now include `SHA256SUMS.txt`.
-- Interface language: **Ajustes › Idioma · Language** chooses Spanish or
-  English, following the system's language by default. The whole interface
-  is translated: menus, windows, editors, devices, instruments, messages,
-  Pulse's presets, kits and sounds, and key and chord names (with letters in
-  English: "D minor", "Dm"). Projects open the same in both languages.
-- Names Pulse gives what it creates (the tracks, clips, markers and returns
-  of the example song and the templates, and of Auto-Arrange, Accompany,
-  Audio to MIDI and transitions) follow the interface's language when they
-  are created ("Bass", "Vocals", "Chorus" in English) and are kept as saved
-  afterwards. Projects made in Spanish keep their Spanish names.
-- The user guide in English (`docs/guide.md`): Help › Pulse Guide shows it
-  when the interface is in English. Both guides keep the same topics and
-  headings, and the tests check it.
-
-### Changed
-
-- Saturator: a new one works at **4×** (heavy drive no longer dirties the
-  highs) and its **Tube** type comes out centred (it left a DC offset that
-  ate headroom). Drive, Output and Dry/Wet glide when turned instead of
-  stepping. Those already in a project, in the templates, the chains and
-  the factory sounds keep the sound they had.
-- Modular Synth: a new **Analog** module's saw and pulse and a new
-  **Distortion** module fold less back on high notes (5 to 10 dB less dirt;
-  quantize is as it was). Foldback and sine pushed very hard on a high
-  note also come out quieter: most of what they make there is over the top
-  of the band. The factory sounds and the modules already in a project
-  keep what they had; a module added from the list is a new one.
-- Factory sounds brought closer to the rest of their instrument: four
-  quiet ones are 3 dB louder (Polychrome «Pad · Cristal armónico» and
-  «Pad · Movimiento aleatorio», Pulse Keys «Piano · Suave», Modular
-  «Ruido · Silbidos al azar») and three Wavetable basses 3.5 dB quieter
-  («Bajo · Gruñido», «Bajo · Sub», «Bajo · FM metálico»). A sound already
-  in a project keeps the level it had.
-- Wavetable Synth and Polychrome Synth: the warps of a new sound (**Sync**,
-  **Bend+**, **Bend-**, **PWM**, **Mirror**) stay clean on high notes.
-  Before, a warped wave folded back from the top of the band as a harsh,
-  out-of-tune dirt (a few dB under the note with Sync high up); now it is
-  20 to 30 dB lower. The factory sounds and the ones already in a project
-  keep the warp they had; choosing the warp again in its list gives the
-  new one.
-- Polychrome Synth and Wavetable Synth: the analog saw and pulse of a new
-  sound fold less back on high notes (6 to 10 dB less dirt), for a little
-  less on top (under 2 dB over 8 kHz). The factory sounds and the ones
-  already in a project keep the waves they had.
-- Polychrome Synth and Wavetable Synth: the filter's **Drive** of a new
-  sound folds less back on high notes (7 to 14 dB less dirt with a saw),
-  for a little less on top (under 2 dB over 8 kHz). The factory sounds and
-  the ones already in a project keep the Drive they had.
-- Acid Bass: the filter of a new Acid resonates on its cutoff all the way
-  up a sweep. Before, the resonance went sharp as the cutoff rose (three
-  semitones at 10 kHz) and, with an accent throwing the cutoff to the top,
-  the filter rang by itself at the edge of hearing for a moment. The
-  factory sounds and the Acids already in a project keep the filter they
-  had; the **Init** sound has the new one.
-- Wavetable Synth and Polychrome Synth: the **Ladder** filter of a new
-  sound resonates on its cutoff wherever it is (before, the resonance went
-  sharp as the cutoff rose: over a semitone at 3 kHz, almost five at
-  10 kHz) and rings by itself from the same Res (95 %) all the way up. The
-  factory sounds and the ones already in a project keep the Ladder they
-  had; choosing Ladder again in the filter's list gives the new one.
-- FM Synth: a new FM sound stays clean on high notes with a high ratio or
-  index. Its voices are worked out at twice the sample rate, so what goes
-  over the top of the band is filtered out, not folded back as
-  out-of-tune dirt (20 to 30 dB less of it where it was worst). The
-  factory sounds and the FM Synths already in a project stay as they
-  were; the **Init** sound has the new one.
-- Super Saw: the saws of a new Super Saw sit at uneven distances, closer
-  towards the middle, so a held note's beating no longer repeats in a
-  loop (with four saws or more). The factory sounds and the Super Saws
-  already in a project keep the even spacing; the **Init** sound has the
-  new one.
-- Pulse Keys: a piano costs under a third of the processor it did while
-  the pitch bend or the modulation wheel moves (each sounding string is
-  retuned many times a second). Notes that aren't bent play the same
-  samples as before.
-- Windows: the engine's helper threads run at the audio priority only when
-  they help a sound card's thread. In an export they run at normal
-  priority, like the thread they help, and no longer hold processors at
-  time-critical priority for the whole render.
-- Export: the mix of a song with many tracks renders on several cores
-  (one for every four tracks that play), with the same samples as on one.
-  A 36-track song exports about three times sooner on a 10-core Mac.
-- Windows CI: packaging, checksums, the render, the window start and the
-  installer now run even when a test fails (the job still fails). Since
-  2026-10-29 the failing tests had kept them from running at all. A failed
-  window start now shows as a warning on the run's page.
-- macOS CI: the test package is built even when a test fails, as on Windows.
-- The README's screenshots are in English (`docs/screenshots/`), with the
-  Spanish ones kept for `README.es.md` (`docs/capturas/`).
-- The engine is lighter: the Modular, Wavetable and Polychrome synths no
-  longer copy their settings for each voice, and shared blocks start with
-  the costliest tracks. The sound is the same, sample for sample.
-- macOS: the threads that help the audio thread are real-time threads in
-  the output device's audio work group, so a busy computer no longer holds
-  them back (dropouts under load went from hundreds to none in our tests).
-
-### Fixed
-
-- A clip's envelope of an effect's knob follows the effect when the chain
-  is reordered or an effect before it is removed, and goes with its own.
-  It stayed on the position: on whichever effect came to be there.
-- Undoing or redoing while recording with Automation Arm on no longer
-  writes automation: what the undo changed was taken for knobs moved.
-- Changing a track's instrument clears its clips' envelopes of the old
-  instrument's knobs, as it does the track's automation. They stayed and
-  moved whichever knob of the new instrument had the same position.
-- Reordering or removing a device, or moving or deleting a track, while
-  recording with Automation Arm on no longer writes automation nobody
-  played: each knob was taken for the one that had been in its place.
-- Dragging a point of a clip's envelope or MIDI controller lane that lies
-  past the end of a loop made shorter no longer closes Pulse.
-- Exporting by sections with Normalize keeps the sections' levels against
-  each other: one gain for all, the loudest at the value asked for. Each
-  file was normalized alone, a quiet intro as loud as the drop.
-- A clip dragged, copied or pasted onto another track keeps its envelopes
-  of an effect's or the instrument's knobs only if that track has the same
-  effect in that place or the same instrument. They used to stay and move
-  whichever knob was in that position there.
-- Recovering unsaved changes keeps the autosaved copy until you save. It
-  was deleted before the project loaded and written again after, so if
-  Pulse closed again while loading it the changes were gone for good.
-- Recording audio with Pulse hidden or minimised keeps the whole take. The
-  window took the input in only as it drew, so past 30 seconds out of
-  sight the rest was lost (silence in the take, and a warning).
-- A MIDI controller assigned to a transport button and then to a knob no
-  longer does both the next time Pulse opens: the button's assignment
-  stayed in the settings file.
-- Recording MIDI with Pulse hidden or minimised keeps a long take whole.
-  Past 4096 notes (or some 16 000 moves of a wheel, the bend or
-  aftertouch) out of sight, the rest was dropped without a word.
-- Changes undone back to the saved project are no longer offered for
-  recovery after Pulse closes by itself: their autosaved copy stayed.
-- Consolidating a loop that follows the project's key, or joining several
-  in the same key, keeps its key in the new file: it goes on following.
-  It lost it, and stayed where it was when the song changed key.
-- Recording over the loop with Pulse hidden or minimised keeps a take for
-  every time round. The ones that went by out of sight were not takes,
-  and those kept could hold another time round's sound.
-- A recording copied before the project is saved for the first time and
-  pasted after it plays: the copy follows its file into the project's
-  folder. It kept pointing at where the file was, and pasted silent.
-- An export whose tail is still sounding after 10 seconds (a delay with
-  its feedback nearly all the way up) fades out over its last 2 seconds.
-  It stopped dead in the middle of an echo.
-- Audio input Pulse could not attend to for more than 30 seconds (its
-  window frozen or not drawing): what did not fit is lost, as before, but
-  what comes after stays where it was played. It slid back by what was
-  lost, for good, so every take from then on came out early by that much.
-  Inside a take the hole is silence, and the status line says how long it
-  is.
-- A voice tuned note by note and saved with its project, or kept in a
-  version, keeps its tuned file. Saving deleted the tuned files made in the
-  session that the project being saved no longer played: another project's,
-  opened before, or an earlier version's.
-- Tuner: a voice coming in after a silence (a breath, the transport
-  stopped) goes to the note of the scale it is nearest. Between two notes,
-  it went to one or the other by where in its wave it came in, and stayed
-  there for the whole note. Tuners in projects saved before play as they
-  did.
-- Disarming a MIDI track in the middle of an Arrangement take keeps the
-  notes played until then, in a clip that ends on the bar after the last
-  one. They were dropped when the take ended.
-- Disarming an audio track in the middle of an Arrangement take keeps what
-  it had recorded up to there, and the other armed tracks go on recording.
-  Its take was lost without a word.
-- A frozen Session clip goes round as what it was frozen from did: a sound
-  that rings across the loop's end (a reverb's tail, a long release) keeps
-  ringing. Each lap faded out and in again, a 6 ms hole in it. Tracks
-  frozen before play as they did until they are frozen again.
-- Recording MIDI in the Arrangement over a clip that was already there
-  replaces it over the take's stretch, as recording audio does. The old
-  clip stayed whole under the take and the notes of both played. (Passes
-  over the loop within one take still add up.)
-- Recording audio in the Arrangement over a clip that was already there
-  replaces it over the take's stretch (the clips under it are cut at its
-  edges), so a punch-in redoes a phrase. The old clip stayed whole under
-  the new one and both played.
-- An imported hit or loop whose file starts from silence plays its attack
-  whole, on every lap: the 3 ms fade-in at a clip's start took the first
-  3 ms of a kick down by almost 7 dB. Files cut in the middle of a sound
-  still fade in, and clips in saved projects play as they did.
-- Reversing a loop that follows the project's key: the new clip is in the
-  key it was played in and goes on following from there. It kept the old
-  file's key, so the next time the loops were put in key (another loop
-  added, the key changed) it was transposed a second time, out of key.
-- Recording audio with the tempo automated: the take stays on the beats it
-  was played on. It was cut and placed as if the song ran at the project's
-  base tempo, so it played early or late, more and more along the clip,
-  with its end cut off or silent (at 150 BPM over a base of 120, four
-  beats in it played what was sung a beat later). Where the tempo moves
-  during the take, the clip gets warp markers for it.
-- **Detect tempo** on a piece of a clip (split, or with its start moved in)
-  keeps what it plays. It became the whole file again, from its start: the
-  second half of a song played the first, and ran over what came after it.
-- Recording audio over the Arrangement: moving the playhead in the middle
-  of a take (a click on the ruler, a locator, a chord) keeps what was
-  played where it was played and goes on in another clip where the
-  playhead went. Before, everything played after the jump landed that many
-  beats early in one long clip, and jumping back to before the take's
-  start left an empty clip of negative length.
-- No click when the playhead jumps in the middle of an audio clip of the
-  Arrangement: the loop going round, a click on the ruler while playing,
-  Stop. What was sounding fades out in 3 ms and what it lands in fades in.
-  It stopped dead and started dead. An export plays as it did.
-- Bouncing a stretch that cuts an audio clip in the middle of a sound: the
-  song sounds the same at the edges too. The level wobbled there by some
-  2 dB for 6 ms. The new clip now takes in the cross-fade with the piece
-  left outside, a few milliseconds past the stretch.
-- Splitting a looping audio clip in the middle of a lap (⌘E, Slice, turning
-  a stretch into audio, or recording the Session onto the Arrangement) keeps
-  what it played. The part after the cut repeated only the end of the loop
-  from there on. Now the rest of that lap is a clip of its own and the loop
-  goes on in another from the next lap.
-- Wavetable Synth and Polychrome Synth: modulating a level, a pan, the
-  position in the table, the warp, the filter or the master no longer buzzes. The
-  modulation is worked out 1500 times a second and those values jumped
-  each time, which left a buzz some 40 dB under the note; now they move
-  smoothly from one to the next.
-- Splitting a clip whose envelope ramps across the cut: each part keeps its
-  half of the ramp. The part before the cut stayed at the value the ramp
-  started from, so the level jumped at the cut; in a MIDI clip the part
-  after it ramped the wrong way when the envelope had a point at the
-  clip's end, and a looping one lost the ramp's first half.
-- Audio clips: a file at another sample rate than the session's (44.1 kHz
-  in a 48 kHz session, 96 kHz in a 48 kHz one) keeps its top end and no
-  longer adds images or folds what is above the session's range back into
-  it; a clip that doesn't sit on the sample grid (at most tempos other than
-  120) no longer loses treble either, and neither does Re-Pitch played
-  faster. Before, 15 kHz came out 1.7 dB down from a 44.1 kHz file with an
-  image 27 dB under a 10 kHz tone, 30 kHz in a 96 kHz file came out at
-  18 kHz at full level, and half a sample off the grid took 8 dB off
-  20 kHz. For the clips you make from now on (imported, recorded,
-  consolidated); the ones already in a project sound as they did.
-- Audio clips in Stretch: a held note no longer wavers or turns rough when
-  the tempo is not the file's (each grain now starts on the cycle of the
-  wave the one before has reached, instead of wherever the tempo put it,
-  so they add up rather than cancel: the level of a 440 Hz note dipped up
-  to 10 dB thirty times a second, now 0.2 dB); a clip that starts on a hit
-  plays the hit whole instead of fading in over 30 ms (a Beats clip whose
-  hits haven't been found, too); and with the tempo automated the clip
-  stays in tune (it went up to half a semitone sharp on a ramp). For the
-  clips you make from now on; the ones already in a project sound as they
-  did. While the tempo is ramping, the grains are not lined up.
-- Modular Synth and Super Saw: a sound with modulation (LFOs, envelopes,
-  random, glide, the Super Saw's filter envelope) plays the same whatever
-  the sound card's buffer size. Before, it could change with buffers that
-  aren't a multiple of 32 samples.
-- Wavetable Synth, Polychrome Synth and Modular Synth: switching one of
-  their own effects on or off no longer clicks (it cross-fades for 10 ms),
-  and an effect switched off forgets its tail, as a track's effects do.
-- Delay: choosing another time, or a jump of the tempo, no longer squeals
-  (the echoes played several times faster or backwards on the way). It
-  fades from the old echo to the new one in 50 ms. A slow tempo ramp still
-  bends the echoes a little, as before.
-- Settings → Audio: the **Cores for audio** list shows every choice
-  without scrolling (on a 10-core Mac the last one was hidden).
-- EQ Eight: moving a band's frequency, gain or Q, or automating it, no
-  longer makes zipper noise. The band glides to the new place in about
-  8 ms.
-- Layout: the Drum Machine device keeps the device panel's height (rows 3–4
-  of its sounds fell below it): two rows of four in sight, the other eight a
-  scroll below, with the machine choice in a column beside them; the Keyboard
-  Shortcuts window scrolls, so its title stays on screen at 1440×900 and
-  smaller; an audio clip's envelope lane reads "None" instead of
-  "Velocity"; the shortcuts window writes "Select all the clip's notes" and
-  "Enter or leave full screen" in sentence case, like its other rows.
-- De-esser: a new De-esser is set off only by esses. Before, a loud voice
-  could set it off on its vowels, and it took their highs down too.
-  De-essers already in a project, and the one the mix assistant adds,
-  work as before.
-- In English, the mix assistant and the master meter write decimals with a
-  point ("-13.3 LUFS") and track names in plain quotes.
-- Wavetable Synth, Polychrome, FM Synth, Sampler, Drum Rack and the basic
-  synth: a note that takes a voice still sounding (all voices busy, or a
-  mono sound played again) no longer clicks, and with all voices busy the
-  new note takes one already released before a key still held.
-- Super Saw and Modular Synth: a note that takes the place of one still
-  sounding (all voices busy, the Modular's polyphony all in use, or a mono
-  patch played again) no longer clicks, and the Super Saw takes a voice
-  already released before a key still held.
-- Compressor: a new Compressor follows the level of the sound and takes
-  off what its ratio says (20:1 on a steady tone measured 9:1 before, and
-  now 19.5:1). Compressors already in a project, and those in the factory
-  sounds, chains and templates and the ones the mix assistant sets, work
-  as before.
-- In English, factory sounds on pads, drum rows and samplers, and factory
-  chains in the browser, show their English names; "1 bar", "1 voice" and
-  "1 cent" in the singular (the modular's "1 voz" in Spanish too); lessons
-  no longer name buttons in Spanish.
-- FM Synth: on a new FM Synth, Feedback stays a clean pitched sound up to
-  half of its range and gets rougher from there. Before, it turned to
-  noise above about a third. Factory sounds and FM Synths already in a
-  project keep the feedback they had.
-- Audio to MIDI (Basic Pitch): the start of a note could move by one frame
-  (≈12 ms) depending on the processor or the number of threads, when the
-  largest jump and the onset peak fell on neighbouring frames. It's now the
-  same on every machine.
-- Switching an effect on or off in a track, a return or the master no longer
-  clicks (it cross-fades for 10 ms), and an effect switched off forgets its
-  tail: a reverb or delay turned back on no longer plays the old one.
-- Windows CI packages carried the placeholder version `0.1.3`, because the
-  checkout had no tags. They now get the real version.
-- EQ Three (band gains), Compressor (make-up), Limiter (input gain) and
-  Utility (gain and width): turning the knob, or automating it, no longer
-  makes zipper noise. The level glides to the new value in 64 samples.
-- Two tests failed on Windows because their expected paths put a `/` inside
-  one `Path::join` (`factory_sounds_tests`, `lyrics`). They now build the
-  path part by part. Pulse's own behaviour was already right. They pass on
-  macOS and on Windows CI (run 41808950553, 2026-11-04).
-- FM Synth: the factory sound «FX · Ruido digital» is 1 dB quieter. It is
-  noise, and its peak on a loud chord differs from one system to another:
-  it passed the level test on macOS and failed it on Windows.
-- Windows status docs said CI could not run and nothing had run on Windows.
-  In fact CI built, tested, ran and installed Pulse on Windows in October
-  2026 (last complete run: 2026-10-29).
-- Factory sounds: the 31 that went more than 1.5 dB over full scale on a
-  four-note chord played as hard as it goes (Pulse Synth, Super Saw, FM
-  Synth, Wavetable Synth, Polychrome Synth, Modular Synth) are a little
-  quieter, by 0.1 to 3 dB. A new Pulse Synth, FM Synth or Wavetable Synth
-  also starts quieter (by 3.9, 2.8 and 1.9 dB), for the same reason.
-  Sounds already in a project keep their level.
-- Recording audio: a take holds what you played from Record on. If the
-  transport had gone over the same bars in the four seconds before (you
-  listened to the stretch and recorded it right after, or pressed Record
-  with the loop already going round), the take was cut from that earlier
-  pass: it started seconds early and, over a loop, every take held the lap
-  before its own and the last one was lost.
-- Recording into a Session slot: stopping the take with Space or ■ keeps
-  all of it. An audio take stopped that way was left with its first bar
-  only, whatever its length (stopping it from the slot was fine); a MIDI
-  one ended at its last note.
-
 <!-- Released versions below are generated by scripts/changelog.py from the GitHub releases. Don't edit them by hand. -->
+
+## [0.1.144](https://github.com/davidfdzmorilla/pulse/releases/tag/v0.1.144) - 2026-12-15
+
+- Documenta cómo se numeran las versiones y qué falta para la 1.0
+- Un clip llevado a otra pista solo conserva las envolventes que encajan en ella
+- Arrastrar un punto más allá del final de un loop acortado ya no cierra Pulse
+- Las envolventes de un clip se van con su instrumento al cambiarlo
+- Las envolventes de un clip siguen a su efecto al cambiar la cadena
+- Deshacer mientras se graba ya no escribe automatización
+- Cambiar una cadena o las pistas mientras se graba ya no escribe automatización que nadie tocó
+- Exportar por secciones con Normalizar conserva el volumen entre secciones
+- Los cambios deshechos hasta lo guardado ya no se ofrecen para recuperar
+- Grabar MIDI con Pulse oculto ya no pierde notas en una toma larga
+
+## [0.1.143](https://github.com/davidfdzmorilla/pulse/releases/tag/v0.1.143) - 2026-12-10
+
+- Un controlador MIDI de transporte reasignado a un knob ya no vuelve a hacer las dos cosas al reabrir Pulse
+- Recuperar los cambios sin guardar ya no borra la copia hasta que guardas
+- Guardar ya no borra la voz afinada de otro proyecto guardado ni de una versión
+- Una exportación cuya cola no se apaga termina en un fundido, no en un corte
+- Grabar en loop con Pulse oculto o minimizado conserva una toma por vuelta
+- Grabar audio con Pulse oculto o minimizado conserva la toma entera
+
+## [0.1.142](https://github.com/davidfdzmorilla/pulse/releases/tag/v0.1.142) - 2026-12-09
+
+- Un golpe importado cuyo archivo empieza en silencio suena con su ataque entero
+- Cada pista de audio elige qué canales de la entrada oye y graba
+- Convertir en audio un tramo que corta un clip ya no hace un bajón en los bordes
+- Grabar MIDI encima de un clip lo sustituye en ese tramo
+- Consolidar o unir un loop que sigue la tonalidad ya no le quita la tonalidad
+- Desarmar una pista MIDI a mitad de toma conserva las notas tocadas hasta ahí
+- Sin clic al dar la vuelta el loop, mover el cursor o parar dentro de un clip de audio
+- El Tuner afina a la nota más cercana una voz que entra tras un silencio
+- Un clip copiado antes del primer guardado ya no se pega mudo
+- Detectar tempo en un trozo de clip conserva lo que suena
+- Invertir un loop que sigue la tonalidad ya no lo saca de tono
+- Un clip de Session congelado ya no baja en cada vuelta
+- Si la entrada de audio se desborda, lo que viene después ya no se desplaza
+- Desarmar una pista de audio a mitad de toma conserva lo grabado hasta ahí
+- Grabar audio encima de un clip lo sustituye en ese tramo
+- Una toma de audio grabada con el tempo automatizado queda en sus pulsos
+- Stretch ya no hace temblar las notas sostenidas ni se come el ataque
+- Los clips de audio nuevos se leen sin pérdida de agudos ni imágenes
+- Partir un clip ya no rompe la rampa de su envolvente
+- Partir un clip de audio en bucle a mitad de vuelta ya no cambia lo que suena
+- Mover el cursor a mitad de una toma de audio ya no la descoloca
+- Una toma de Session parada con Espacio o ■ se guarda entera
+- Una toma de audio ya no se corta de lo que sonó antes de pulsar Record
+- 20 sonidos de fábrica más para el Modular Synth
+- 25 sonidos de fábrica más para el Wavetable y 25 para el Polychrome
+- 15 sonidos de fábrica más para el Super Saw y 15 para el Acid Bass
+- 21 sonidos de fábrica más para el FM Synth
+- Presets de fábrica para el Saturator, el Bitcrusher, el EQ Three, el EQ Eight y el Utility
+- Siete sonidos de fábrica suenan más parejos con el resto de su instrumento
+- Presets de fábrica para el Delay, la Reverb, el Chorus, el Phaser y el Auto Filter
+- Presets de fábrica para el Compressor, el Limiter, el Gate, el Transient, el De-esser y el Ducker
+- La sierra, el pulso y la distorsión de un módulo nuevo del Modular ensucian menos las notas agudas
+- El Drive del filtro de un sonido nuevo del Wavetable y el Polychrome ensucia menos las notas agudas
+- La sierra y el pulso analógicos de un sonido nuevo ensucian menos las notas agudas
+- Un sonido nuevo del FM Synth suena limpio en las notas agudas
+- Los warps de un sonido nuevo del Wavetable y el Polychrome suenan limpios en las notas agudas
+- Modular el nivel, el pan, la tabla o el filtro del Wavetable y el Polychrome ya no zumba
+- Las sierras de un Super Saw nuevo ya no baten en bucle
+- El filtro de un Acid nuevo resuena justo en su corte y ya no pita arriba del barrido
+
+## [0.1.141](https://github.com/davidfdzmorilla/pulse/releases/tag/v0.1.141) - 2026-11-19
+
+- El filtro Ladder de un sonido nuevo resuena justo en su corte
+- La Reverb tiene un modo Densa: una cola espesa y sin sonido metálico
+- Cambiar el tiempo del Delay ya no chirría
+- Un Saturator nuevo trabaja a 4× y su Tube sale centrado; sus knobs ya no dan saltos
+
+## [0.1.140](https://github.com/davidfdzmorilla/pulse/releases/tag/v0.1.140) - 2026-11-19
+
+- Un Compressor nuevo quita lo que marca su ratio
+- El sonido «FX · Ruido digital» del FM suena 1 dB más bajo
+- El EQ Three tiene un interruptor de 24 dB: una banda bajada del todo desaparece de verdad
+- Activar o desactivar un efecto interno de un sinte ya no hace clic ni suelta la cola antigua
+- Un De-esser nuevo solo se dispara con las eses, no con una voz fuerte
+- Mover una banda del EQ Eight ya no hace ruido de cremallera
+- El feedback de un FM Synth nuevo se mantiene afinado hasta la mitad de su recorrido
+- El Super Saw y el Modular Synth ya no hacen clic cuando una nota ocupa el sitio de otra
+- Los sonidos de fábrica que más saturaban con un acorde fuerte suenan un poco más bajo
+- Girar la ganancia del EQ Three, el Compressor, el Limiter o el Utility ya no hace ruido de cremallera
+- Las notas que roban una voz o redisparan un sonido mono ya no hacen clic
+- El Modular Synth y el Super Saw suenan igual con cualquier tamaño de búfer
+- Activar o desactivar un efecto ya no hace clic ni suelta la cola antigua
+
+## [0.1.139](https://github.com/davidfdzmorilla/pulse/releases/tag/v0.1.139) - 2026-11-17
+
+- El piano de Pulse Keys gasta menos de un tercio del procesador cuando se mueve el pitch bend o la rueda de modulación
+
+## [0.1.138](https://github.com/davidfdzmorilla/pulse/releases/tag/v0.1.138) - 2026-11-17
+
+- Documentada la causa de la lentitud de las pruebas de Windows y sus mediciones
+- En Windows, los hilos de ayuda del motor solo van a la prioridad del audio cuando hay tarjeta de sonido
+
+## [0.1.137](https://github.com/davidfdzmorilla/pulse/releases/tag/v0.1.137) - 2026-11-16
+
+- Exportar la mezcla de una canción con muchas pistas tarda menos: el trabajo se reparte entre varios núcleos
+
+## [0.1.136](https://github.com/davidfdzmorilla/pulse/releases/tag/v0.1.136) - 2026-11-16
+
+- La lista de núcleos para el audio en Ajustes muestra todas las opciones sin desplazar
+
+## [0.1.135](https://github.com/davidfdzmorilla/pulse/releases/tag/v0.1.135) - 2026-11-13
+
+- En macOS, los núcleos que ayudan al audio van al ritmo de la tarjeta de sonido, y Ajustes deja elegir cuántos se usan
+
+## [0.1.134](https://github.com/davidfdzmorilla/pulse/releases/tag/v0.1.134) - 2026-11-13
+
+- Motor más ligero: los synths ya no copian sus ajustes por voz y el reparto empieza por las pistas más caras
+
+## [0.1.133](https://github.com/davidfdzmorilla/pulse/releases/tag/v0.1.133) - 2026-11-12
+
+- La Drum Machine y la ventana de atajos caben en pantalla, y el editor de audio no ofrece velocidades
+
+## [0.1.132](https://github.com/davidfdzmorilla/pulse/releases/tag/v0.1.132) - 2026-11-11
+
+- README: la interfaz y la guía ya están en inglés y en castellano
+
+## [0.1.131](https://github.com/davidfdzmorilla/pulse/releases/tag/v0.1.131) - 2026-11-11
+
+- Revisión del inglés en pantalla: sonidos de fábrica en inglés, singulares y lecciones
+
+## [0.1.130](https://github.com/davidfdzmorilla/pulse/releases/tag/v0.1.130) - 2026-11-11
+
+- Capturas del README en inglés, y decimales con punto en inglés
+
+## [0.1.129](https://github.com/davidfdzmorilla/pulse/releases/tag/v0.1.129) - 2026-11-10
+
+- Los nombres que da Pulse al crear un proyecto salen en el idioma de la interfaz
+
+## [0.1.128](https://github.com/davidfdzmorilla/pulse/releases/tag/v0.1.128) - 2026-11-10
+
+- Pulse en inglés, fase 4: ventanas, editores, instrumentos, generadores y mensajes
+
+## [0.1.127](https://github.com/davidfdzmorilla/pulse/releases/tag/v0.1.127) - 2026-11-10
+
+- La guía de Pulse en inglés: Ayuda › Guía de Pulse sale en el idioma de la interfaz
+
+## [0.1.126](https://github.com/davidfdzmorilla/pulse/releases/tag/v0.1.126) - 2026-11-10
+
+- Pulse en inglés, fase 3: escalas y acordes, búsqueda y presets, Asistente de mezcla, lecciones y plantillas
+
+## [0.1.125](https://github.com/davidfdzmorilla/pulse/releases/tag/v0.1.125) - 2026-11-09
+
+- Pulse en inglés, fase 2: transporte, navegador, Arrangement, Session y dispositivos
+
+## [0.1.124](https://github.com/davidfdzmorilla/pulse/releases/tag/v0.1.124) - 2026-11-09
+
+- Pulse en inglés: elige el idioma en Ajustes; menús, Ajustes y bienvenida traducidos
+- Tarea 6 para quien empieza: acciones del CI a Node.js 24 (#224)
+- Guías de instalación y de plataformas en inglés
+- Las contribuciones se publican solo con la GPL, sin licencia adicional al autor
+
+## [0.1.123](https://github.com/davidfdzmorilla/pulse/releases/tag/v0.1.123) - 2026-11-06
+
+- Política para contribuciones hechas con ayuda de IA
+- Las cinco primeras tareas ya son issues de GitHub (#213–#217)
+- Documentación al día: Windows en verde en la CI y nueva tarea para acelerar sus pruebas de estrés
+- CI en verde: el empaquetado de macOS no confunde las rutas de ONNX Runtime y la prueba del sidechain espera a los hilos
+
+## [0.1.122](https://github.com/davidfdzmorilla/pulse/releases/tag/v0.1.122) - 2026-11-04
+
+- Pulse listo para recibir usuarios y colaboradores: README en inglés, guías y plantillas
 
 ## [0.1.121](https://github.com/davidfdzmorilla/pulse/releases/tag/v0.1.121) - 2026-11-04
 

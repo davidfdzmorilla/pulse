@@ -3513,7 +3513,7 @@ Si el proyecto tiene versiones con nombre (ver [[Versiones del proyecto]]), marc
 | **MP3** | Escuchar y compartir | 192, 256 o 320 kbps |
 
 - Los tres, a **44.1** o **48 kHz**.
-- **Normalizar**: lleva el pico a un valor. No está en stems.
+- **Normalizar**: lleva el pico a un valor. No está en stems. Por secciones, todas reciben la misma ganancia (la que lleva la más fuerte a ese valor), así conservan su volumen entre ellas.
 
 > Nota: un MP3 sale normalizado, como mucho a −1 dBFS: al decodificarlo sube un poco, y a 0 saturaría.
 

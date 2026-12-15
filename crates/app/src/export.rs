@@ -117,6 +117,9 @@ pub struct Render {
     /// Files of the same group (the stems of one section of one version) are
     /// padded to the same length.
     pub group: usize,
+    /// Files of the same level (the sections of one version) are normalized
+    /// with one gain: they keep their levels against each other.
+    pub level: usize,
     /// It plays plugins (see [`threads`]).
     pub plugins: bool,
 }
@@ -222,6 +225,9 @@ fn plan_from(project: &Project, samples: &mut SampleCache, settings: &Settings, 
         let destination = label.map_or_else(|| destination.to_path_buf(), |l| labelled(destination, &l));
         renders.extend(plan_part(project, samples, settings, &destination, range, group + k));
     }
+    for render in &mut renders {
+        render.level = group;
+    }
     renders
 }
 
@@ -266,7 +272,7 @@ fn plan_part(project: &Project, samples: &mut SampleCache, settings: &Settings, 
     // Exports always play the automation as written, ignoring knobs moved by hand.
     if !settings.stems {
         let commands = sync::project_commands(project, samples, sample_rate, &HashSet::new());
-        return vec![Render { path: destination.to_path_buf(), commands, track: None, range, song, group, plugins: uses_plugins(project) }];
+        return vec![Render { path: destination.to_path_buf(), commands, track: None, range, song, group, level: group, plugins: uses_plugins(project) }];
     }
     let base = destination.file_stem().map_or("Pulse".into(), |s| s.to_string_lossy().into_owned());
     let folder = destination.parent().unwrap_or(Path::new("."));
@@ -302,7 +308,7 @@ fn plan_part(project: &Project, samples: &mut SampleCache, settings: &Settings, 
                 list.push(Command::ReplaceChain { target: engine::Target::Master, chain: Box::default() });
             }
             let name = format!("{base} - {} {}.wav", t + 1, sanitize(&track.name));
-            Render { path: folder.join(name), commands: list, track: Some(t), range, song, group, plugins: uses_plugins(&only) }
+            Render { path: folder.join(name), commands: list, track: Some(t), range, song, group, level: group, plugins: uses_plugins(&only) }
         })
         .collect()
 }
@@ -1161,9 +1167,39 @@ fn run(
     result
 }
 
+/// The gain that takes a file whose peak is `peak` to the level asked for
+/// (1 without normalizing, or for silence).
+fn normalizing(settings: &Settings, peak: f32) -> f32 {
+    match settings.normalize {
+        Some(target) if peak > 0.0 => {
+            // MP3 goes over its samples' peak when decoded: −1 dB at most.
+            let target = if settings.format == Format::Mp3 { target.min(MP3_CEILING_DB) } else { target };
+            // At 16 bits the dither adds up to an LSB on top: room for it.
+            let room = if settings.bits == BitDepth::Int16 && settings.format != Format::Mp3 { 1.0 - 2.0 / 32_768.0 } else { 1.0 };
+            10f32.powf(target / 20.0) * room / peak
+        }
+        _ => 1.0,
+    }
+}
+
+/// The two channels of a 32-bit float WAV written by [`write`].
+fn read_float(path: &Path) -> Result<(Vec<f32>, Vec<f32>), String> {
+    let unreadable = |e: hound::Error| fill(tr("No se pudo leer {}: {}"), &[&path.display(), &e]);
+    let reader = hound::WavReader::open(path).map_err(unreadable)?;
+    let (mut left, mut right) = (Vec::new(), Vec::new());
+    for (i, sample) in reader.into_samples::<f32>().enumerate() {
+        let sample = sample.map_err(unreadable)?;
+        if i % 2 == 0 { left.push(sample) } else { right.push(sample) }
+    }
+    Ok((left, right))
+}
+
 fn write_all(renders: Vec<Render>, settings: Settings, progress: &AtomicU32, cancel: &AtomicBool, written_as: &(dyn Fn(&Path) -> PathBuf + Sync)) -> Result<Report, String> {
     let format = settings.format;
     let bits = if format == Format::Wav { settings.bits } else { BitDepth::Float32 };
+    // The sections of the mix are normalized together: written as they are,
+    // and given their gain once the loudest is known.
+    let together = settings.normalize.is_some() && !settings.stems && settings.range == Range::Sections;
     let written = render_each(renders, settings.sample_rate as f32, progress, cancel, |render, left, right| {
         let peak = peak(&left, &right);
         // By sections, a track that doesn't sound in a part has no stem of it
@@ -1172,28 +1208,21 @@ fn write_all(renders: Vec<Render>, settings: Settings, progress: &AtomicU32, can
             return Ok(None);
         }
         // Stems keep their relative levels, so only the full mix is normalized.
-        let gain = match settings.normalize {
-            Some(target) if !settings.stems && peak > 0.0 => {
-                // MP3 goes over its samples' peak when decoded: −1 dB at most.
-                let target = if format == Format::Mp3 { target.min(MP3_CEILING_DB) } else { target };
-                // At 16 bits the dither adds up to an LSB on top: room for it.
-                let room = if settings.bits == BitDepth::Int16 && format != Format::Mp3 { 1.0 - 2.0 / 32_768.0 } else { 1.0 };
-                10f32.powf(target / 20.0) * room / peak
-            }
-            _ => 1.0,
-        };
+        let gain = if settings.stems || together { 1.0 } else { normalizing(&settings, peak) };
         let path = written_as(&render.path);
-        let clipped = write(&path, &left, &right, settings.sample_rate, bits, gain)?;
-        Ok(Some((path, render.group, left.len(), peak, clipped)))
+        let clipped = write(&path, &left, &right, settings.sample_rate, if together { BitDepth::Float32 } else { bits }, gain)?;
+        Ok(Some((path, render.group, render.level, left.len(), peak, clipped)))
     })
     .map_err(|e| if e == "Cancelado" { tr("Exportación cancelada").to_string() } else { e })?;
     let mut report = Report::default();
     let mut peak_overall = 0f32;
     let mut lengths = Vec::new();
     report.silent = written.iter().filter(|w| w.is_none()).count();
-    for (path, group, frames, peak, clipped) in written.into_iter().flatten() {
+    let mut levels = Vec::new();
+    for (path, group, level, frames, peak, clipped) in written.into_iter().flatten() {
         peak_overall = peak_overall.max(peak);
         report.clipped += clipped;
+        levels.push((level, peak));
         report.seconds = report.seconds.max(frames as f64 / settings.sample_rate as f64);
         lengths.push((group, frames));
         report.files.push(path);
@@ -1204,6 +1233,16 @@ fn write_all(renders: Vec<Render>, settings: Settings, progress: &AtomicU32, can
         let longest = lengths.iter().filter(|(g, _)| *g == group).map(|&(_, n)| n).max().unwrap_or(0);
         if frames < longest {
             pad(path, longest - frames, bits)?;
+        }
+    }
+    if together {
+        for (path, &(level, _)) in report.files.iter().zip(&levels) {
+            if cancel.load(Ordering::Relaxed) {
+                break;
+            }
+            let loudest = levels.iter().filter(|(l, _)| *l == level).map(|&(_, p)| p).fold(0.0, f32::max);
+            let (left, right) = read_float(path)?;
+            report.clipped += write(path, &left, &right, settings.sample_rate, bits, normalizing(&settings, loudest))?;
         }
     }
     if cancel.load(Ordering::Relaxed) {
@@ -2023,6 +2062,33 @@ mod tests {
         assert_eq!(files[0].0, "Tema - 1 Intro - 1 Drums.wav");
         assert_eq!(files[2].0, "Tema - 2 Drop - 1 Drums.wav");
         assert!(files[..2].iter().all(|f| f.1 == files[0].1) && files[2..].iter().all(|f| f.1 == files[2].1), "{files:?}");
+    }
+
+    /// Normalized by sections, the parts keep their levels against each other:
+    /// one gain for all, that takes the loudest to the target (each was
+    /// normalized alone, the quiet intro as loud as the drop).
+    #[test]
+    fn normalized_sections_keep_their_relative_levels() {
+        let dir = std::env::temp_dir().join(format!("pulse-secciones-nivel-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut project = Project::demo();
+        // Only the drums in the intro, and quieter there.
+        marked(&mut project, &[(0.0, "Intro"), (16.0, "Drop")]);
+        let peaks = |settings: Settings, name: &str| -> Vec<f32> {
+            let report = run(plan(&project, &mut SampleCache::default(), &settings, &dir.join(name)), settings, &AtomicU32::new(0), &AtomicBool::new(false)).unwrap();
+            assert_eq!(report.files.len(), 2);
+            report.files.iter().map(|f| { let s = engine::Sample::load(f).unwrap(); peak(&s.left, &s.right) }).collect()
+        };
+        let plain = peaks(Settings { range: Range::Sections, bits: BitDepth::Float32, ..Default::default() }, "a.wav");
+        assert!((db(plain[0]) - db(plain[1])).abs() > 1.0, "a test of two parts as loud as each other: {plain:?}");
+        for bits in [BitDepth::Float32, BitDepth::Int16] {
+            let made = peaks(Settings { range: Range::Sections, bits, normalize: Some(-1.0), ..Default::default() }, "b.wav");
+            let loudest = made[0].max(made[1]);
+            assert!((db(loudest) + 1.0).abs() < 0.05, "{bits:?}: the loudest at {} dBFS", db(loudest));
+            let (before, after) = (db(plain[0]) - db(plain[1]), db(made[0]) - db(made[1]));
+            assert!((before - after).abs() < 0.05, "{bits:?}: {before} dB apart before, {after} after");
+        }
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     /// By sections, a track that doesn't play in a part has no stem of it (in

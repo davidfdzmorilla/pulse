@@ -187,6 +187,9 @@ still in `0.x`, so any release may change things.
 
 ### Fixed
 
+- Exporting by sections with Normalize keeps the sections' levels against
+  each other: one gain for all, the loudest at the value asked for. Each
+  file was normalized alone, a quiet intro as loud as the drop.
 - Recovering unsaved changes keeps the autosaved copy until you save. It
   was deleted before the project loaded and written again after, so if
   Pulse closed again while loading it the changes were gone for good.

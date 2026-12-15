@@ -187,6 +187,9 @@ still in `0.x`, so any release may change things.
 
 ### Fixed
 
+- A clip's envelope of an effect's knob follows the effect when the chain
+  is reordered or an effect before it is removed, and goes with its own.
+  It stayed on the position: on whichever effect came to be there.
 - Undoing or redoing while recording with Automation Arm on no longer
   writes automation: what the undo changed was taken for knobs moved.
 - Reordering or removing a device, or moving or deleting a track, while

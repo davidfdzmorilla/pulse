@@ -1008,6 +1008,7 @@ Automatización dentro de un clip, que se repite con él cada vez que suena.
 
 - **Borrar envolvente** la quita.
 - Las envolventes solo mandan mientras suena el clip. Al terminar, el volumen, el panorama, los envíos y los parámetros vuelven a lo que marcan el mezclador y la automatización de la pista.
+- Al llevar un clip a otra pista (arrastrado, copiado o pegado), sus envolventes de volumen, panorama y envíos van con él. Las de un efecto o del instrumento solo se conservan si la otra pista tiene el mismo efecto en esa posición de la cadena o el mismo instrumento; si no, se quitan.
 
 ## Editor MIDI
 

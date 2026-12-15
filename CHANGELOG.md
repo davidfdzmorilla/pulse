@@ -198,6 +198,8 @@ still in `0.x`, so any release may change things.
 - Reordering or removing a device, or moving or deleting a track, while
   recording with Automation Arm on no longer writes automation nobody
   played: each knob was taken for the one that had been in its place.
+- Dragging a point of a clip's envelope or MIDI controller lane that lies
+  past the end of a loop made shorter no longer closes Pulse.
 - Exporting by sections with Normalize keeps the sections' levels against
   each other: one gain for all, the loudest at the value asked for. Each
   file was normalized alone, a quiet intro as loud as the drop.

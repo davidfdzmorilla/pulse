@@ -245,6 +245,7 @@ impl PulseApp {
         for m in &mut self.project.macros {
             m.routes = m.routes.iter().filter_map(|r| Some(crate::macros::Route { control: moved(r.control)?, ..*r })).collect();
         }
+        self.retarget_automation_takes(&to);
         self.learn.armed = self.learn.armed.and_then(moved);
         self.learn.glides = self.learn.glides.iter().filter_map(|g| Some(Glide { control: moved(g.control)?, ..*g })).collect();
         self.sync_midi_map();

@@ -43,7 +43,35 @@ pub struct ClipAutomationTake {
     take: AutomationTake,
 }
 
+impl AutomationTake {
+    /// The tracks or a chain changed: what was noted of each control goes with
+    /// it to where it is now (`None`: it is gone).
+    fn retarget(&mut self, to: &dyn Fn(Target, Param) -> Option<(Target, Param)>) {
+        fn moved<V>(map: &mut HashMap<(Target, Param), V>, to: &dyn Fn(Target, Param) -> Option<(Target, Param)>) {
+            *map = std::mem::take(map).into_iter().filter_map(|((target, param), v)| Some((to(target, param)?, v))).collect();
+        }
+        moved(&mut self.last, to);
+        moved(&mut self.points, to);
+        moved(&mut self.passes, to);
+    }
+}
+
 impl PulseApp {
+    /// The automation being recorded follows a change in the tracks or a chain
+    /// (see [`PulseApp::retarget`]).
+    pub(crate) fn retarget_automation_takes(&mut self, to: &dyn Fn(Target, Param) -> Option<(Target, Param)>) {
+        if let Some(take) = &mut self.automation_take {
+            take.retarget(to);
+        }
+        self.clip_automation.retain_mut(|clip| {
+            let Some((Target::Track(track), _)) = to(Target::Track(clip.track), Param::Volume) else { return false };
+            clip.track = track;
+            clip.take.only = Some(Target::Track(track));
+            clip.take.retarget(to);
+            true
+        });
+    }
+
     fn all_targets(&self) -> impl Iterator<Item = Target> {
         (0..self.project.tracks.len()).map(Target::Track).chain((0..self.project.returns.len()).map(Target::Return)).chain([Target::Master])
     }
@@ -209,6 +237,28 @@ impl PulseApp {
 mod tests {
     use super::*;
     use crate::project::Project;
+
+    /// Reordering a chain, or deleting a track, while recording moves no
+    /// control: nothing is written (each device's knobs were taken for the
+    /// ones of the device that was there before, moved to where these are).
+    #[test]
+    fn changing_a_chain_or_the_tracks_while_recording_writes_no_automation() {
+        use engine::model::{Device, Effect};
+        let mut app = PulseApp::headless(Project::demo());
+        app.add_device(Target::Track(0), Device::new(Effect::Reverb(Default::default())));
+        assert!(app.project.tracks[0].devices.len() >= 2);
+        app.project.tracks[2].mixer.gain = 0.3;
+        app.project.tracks[3].mixer.gain = 0.9;
+        app.start_automation_take();
+        app.record_automation(1.0);
+        app.move_device(Target::Track(0), 0, 1);
+        app.record_automation(2.0);
+        app.remove_device(Target::Track(0), 0);
+        app.record_automation(3.0);
+        app.delete_track(1);
+        app.record_automation(4.0);
+        assert_eq!(app.finish_automation_take(), 0);
+    }
 
     #[test]
     fn moves_while_recording_become_automation_replacing_their_span() {

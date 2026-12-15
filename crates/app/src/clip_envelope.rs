@@ -261,7 +261,9 @@ pub fn lane(
             let points = &mut envelopes[lane].points;
             if i < points.len() {
                 let lo = if i > 0 { points[i - 1].beat } else { 0.0 };
-                let hi = points.get(i + 1).map_or(length, |p| p.beat);
+                // A loop made shorter keeps its points past the end: one of
+                // those stays behind the one before it.
+                let hi = points.get(i + 1).map_or(length, |p| p.beat).max(lo);
                 points[i] = AutomationPoint { beat: snap(beat_of(pos.x)).clamp(lo, hi), value: value_of(pos.y), ..points[i] };
             }
         }
@@ -339,6 +341,31 @@ mod tests {
         let lane = c.envelopes().iter().find(|l| l.param == Param::Volume).unwrap();
         assert_eq!(lane.points.len(), 2, "no point added");
         assert!(lane.points[0].curve > 0.2, "dragged up, it bulges up: {}", lane.points[0].curve);
+    }
+
+    /// A loop made shorter keeps the points past its new end (longer again,
+    /// they are back). One of them can still be dragged: it stays in order.
+    #[test]
+    fn a_point_past_the_end_of_a_shortened_loop_can_be_dragged() {
+        let mut app = PulseApp::headless(crate::project::Project::demo());
+        let clip = ClipRef::Session { track: 0, slot: 0 };
+        app.select_clip(clip);
+        let Some(Clip::Midi(midi)) = app.clip_mut(clip) else { panic!() };
+        midi.length = 8.0;
+        app.piano_roll.lane.shown = Some(Param::Volume);
+        let ctx = egui::Context::default();
+        let _ = ctx.run_ui(Default::default(), |ui| editor(&mut app, ui));
+        let at = |beat: f32, height: f32| pos2(64.0 + beat * 72.0, 895.0 - height * 50.0);
+        click(&mut app, editor, at(5.0, 0.5), Modifiers::NONE);
+        click(&mut app, editor, at(6.0, 0.5), Modifiers::NONE);
+        assert_eq!(envelope(&app, clip).iter().map(|p| p.0).collect::<Vec<_>>(), [5.0, 6.0]);
+        // The loop's length, as its menu sets it.
+        let Some(Clip::Midi(midi)) = app.clip_mut(clip) else { panic!() };
+        midi.length = 4.0;
+        drag(&mut app, editor, at(6.0, 0.5), at(6.5, 0.6), Modifiers::NONE);
+        let points = envelope(&app, clip);
+        assert_eq!(points.len(), 2, "{points:?}");
+        assert!(points[0].0 <= points[1].0, "still in order: {points:?}");
     }
 
     /// Two clics in a row in one context, as egui needs for a double clic.

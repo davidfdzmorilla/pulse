@@ -246,7 +246,8 @@ pub fn lane(
                     let points = &mut controls[lane].points;
                     if i < points.len() {
                         let lo = if i > 0 { points[i - 1].beat } else { 0.0 };
-                        let hi = points.get(i + 1).map_or(length, |p| p.beat);
+                        // Past the end of a loop made shorter, behind the one before it.
+                        let hi = points.get(i + 1).map_or(length, |p| p.beat).max(lo);
                         points[i] = AutomationPoint { beat: beat_at(pos.x).clamp(lo, hi), value: value_of(pos.y), ..points[i] };
                     }
                 }
@@ -347,6 +348,20 @@ mod tests {
         let (bottom, height) = (889.0, 110.0);
         let (min, max) = (control.min(), 1.0);
         pos2(64.0 + beat as f32 * 72.0, bottom - height * (value - min) / (max - min))
+    }
+
+    /// A loop made shorter keeps the points past its new end; one of them can
+    /// still be dragged, and stays in order.
+    #[test]
+    fn a_point_past_the_end_of_a_shortened_loop_can_be_dragged() {
+        let bend = MidiControl::PitchBend;
+        let point = |beat| AutomationPoint { beat, value: 0.5, curve: 0.0 };
+        let (mut app, clip) = app_with_clip(vec![ControlLane { control: bend, points: vec![point(5.0), point(6.0)] }]);
+        app.piano_roll.lane.show_control(bend);
+        drag(&mut app, editor, at(bend, 6.0, 0.5), at(bend, 6.5, 0.6), Modifiers::NONE);
+        let points = lane(&app, clip, bend);
+        assert_eq!(points.len(), 2, "{points:?}");
+        assert!(points[0].beat <= points[1].beat && points[1].value > 0.55, "moved, in order: {points:?}");
     }
 
     #[test]

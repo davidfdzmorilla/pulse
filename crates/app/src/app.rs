@@ -1416,11 +1416,41 @@ impl PulseApp {
                 }
             }
             self.sync_automation(target);
+            self.clip_envelopes_follow(target, |device| match device.cmp(&index) {
+                std::cmp::Ordering::Less => Some(device),
+                std::cmp::Ordering::Equal => None,
+                std::cmp::Ordering::Greater => Some(device - 1),
+            });
             self.retarget(|t, param| match param {
                 Param::Device { device, .. } if t == target && device == index => None,
                 Param::Device { device, param } if t == target && device > index => Some((t, Param::Device { device: device - 1, param })),
                 other => Some((t, other)),
             });
+        }
+    }
+
+    /// The envelopes of a track's clips follow their devices through a change
+    /// in its chain: `to` says where each device went (`None`: it is gone, and
+    /// so are its envelopes).
+    fn clip_envelopes_follow(&mut self, target: Target, to: impl Fn(usize) -> Option<usize>) {
+        let Target::Track(track) = target else { return };
+        let follow = |clip: &mut engine::model::Clip| {
+            let before = clip.envelopes().to_vec();
+            let lanes = clip.envelopes_mut();
+            lanes.retain_mut(|lane| match &mut lane.param {
+                Param::Device { device, .. } => to(*device).map(|new| *device = new).is_some(),
+                _ => true,
+            });
+            *lanes != before
+        };
+        let Some(t) = self.project.tracks.get_mut(track) else { return };
+        let slots: Vec<usize> = t.clips.iter_mut().enumerate().filter_map(|(slot, clip)| clip.as_mut().is_some_and(&follow).then_some(slot)).collect();
+        let placed = t.arrangement.iter_mut().fold(false, |any, p| follow(&mut p.clip) || any);
+        for slot in slots {
+            self.sync_clip(track, slot);
+        }
+        if placed {
+            self.sync_arrangement(track);
         }
     }
 
@@ -1446,6 +1476,7 @@ impl PulseApp {
             self.sync_chain(target);
             self.sync_automation(target);
             let swap = |device: usize| if device == from { to } else if device == to { from } else { device };
+            self.clip_envelopes_follow(target, |device| Some(swap(device)));
             self.retarget(|t, param| match param {
                 Param::Device { device, param } if t == target => Some((t, Param::Device { device: swap(device), param })),
                 other => Some((t, other)),

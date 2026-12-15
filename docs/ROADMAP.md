@@ -8,6 +8,25 @@
 What Pulse does today: [README](../README.md#what-you-can-do). What changed in
 each version: [CHANGELOG](../CHANGELOG.md).
 
+## Towards 1.0
+
+Pulse is in `0.x`: any release may change things (how versions are numbered:
+[PUBLICAR.md](PUBLICAR.md#qué-número-toca)). 1.0.0 is a promise, not a date:
+projects saved with it open and sound the same in every 1.x, and work is not
+lost. It is released when all of this holds:
+
+| Criterion | State (2026-12-15) |
+|---|---|
+| Stable project format: a project saved in 1.0 opens the same in any 1.x, with tests that hold it | Saved projects already keep their sound when a fix changes it; the format is not frozen |
+| Every area audited, each finding fixed with a test | Audited so far: saving and recovery, MIDI, automation. The other areas are pending |
+| No known crash or loss of work, over some weeks of real use | Not yet: the automation audit found one more crash (fixed in #312) |
+| Windows published, or 1.0 said plainly to be macOS only | Windows packages are not attached to releases (see Platforms) |
+| The updater checked end to end on every platform published | Not checked for 1.0 |
+
+The way there: 0.2.0 next, a minor version for each block of features and
+patches for fixes; then a release candidate (`1.0.0-rc.1`) with features
+frozen, and 1.0.0 after a couple of weeks without serious faults.
+
 ## Platforms
 
 | Item | State | Source |

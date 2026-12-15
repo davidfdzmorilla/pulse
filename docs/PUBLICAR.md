@@ -114,3 +114,29 @@ La versión de una publicación es su etiqueta (`release.sh` la pasa como
 `PULSE_VERSION`). Un Pulse compilado a mano se llama por git: la última
 publicación y cuánto la pasa («0.1.63-4-gabc1234»), y su informe de fallos dice
 el commit. El número de `Cargo.toml` no se usa.
+
+### Qué número toca
+
+Pulse sigue [Semantic Versioning](https://semver.org/lang/es/). Hasta la
+0.1.143 todas las publicaciones subieron el último número, hubiera o no
+funciones nuevas; desde la 0.2.0 el número dice qué trae la versión. Se decide
+mirando **Unreleased** en `CHANGELOG.md`:
+
+| Hay en Unreleased | Comando | Ejemplo |
+|---|---|---|
+| Solo **Fixed** (o **Security**) | `scripts/release.sh patch` | 0.2.0 → 0.2.1 |
+| Algo en **Added**, **Changed** o **Removed** | `scripts/release.sh minor` | 0.2.1 → 0.3.0 |
+| Los criterios de la 1.0 cumplidos (ver [ROADMAP](ROADMAP.md#towards-10)) | `scripts/release.sh major` | 0.x → 1.0.0 |
+
+- Mientras Pulse esté en `0.x`, una versión menor también puede cambiar cosas
+  que rompan lo anterior. Aun así, un proyecto guardado se sigue abriendo y
+  sonando igual: lo que cambia el sonido solo vale para lo nuevo.
+- Desde la 1.0.0, el primer número solo sube si una versión deja de abrir
+  proyectos guardados con la anterior o cambia su formato sin vuelta atrás.
+- Después de publicar, en un pull request: `python3 scripts/changelog.py`
+  escribe la versión nueva en `CHANGELOG.md` desde las notas de GitHub, y se
+  vacía a mano **Unreleased**, que el script no toca. Así lo que queda en
+  Unreleased es siempre lo que traerá la siguiente versión.
+- `release.sh` no sabe hacer versiones candidatas (`1.0.0-rc.1`). Antes de la
+  primera habrá que ampliarlo y comprobar que el actualizador de la app las
+  entiende.

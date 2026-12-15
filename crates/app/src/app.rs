@@ -1535,8 +1535,9 @@ impl PulseApp {
         if previous.label() != kind.label() {
             let target = Target::Track(track);
             self.automation_mut(target).retain(|l| !matches!(l.param, Param::Instrument(_)));
-            self.overridden.retain(|(t, p)| !(*t == target && matches!(p, Param::Instrument(_))));
             self.sync_automation(target);
+            // Nor what pointed at them: MIDI controllers, macros, the lane shown.
+            self.retarget(|t, p| (!(t == target && matches!(p, Param::Instrument(_)))).then_some((t, p)));
             // Nor do its clips' envelopes of those parameters.
             let drop = |clip: &mut engine::model::Clip| {
                 let lanes = clip.envelopes_mut();

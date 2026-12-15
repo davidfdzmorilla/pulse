@@ -898,6 +898,32 @@ mod tests {
         assert!(app.overridden.is_empty(), "no automation overridden by picking");
     }
 
+    /// Another instrument has other knobs: the controllers and macros that
+    /// moved the old one's go with it (they would move whichever knob the new
+    /// one has in that place); the mixer's and other tracks' stay.
+    #[test]
+    fn changing_the_instrument_takes_what_pointed_at_its_knobs() {
+        use engine::model::InstrumentKind;
+        let mut app = app();
+        let knob = Control::Param { target: Target::Track(0), param: Param::Instrument(0) };
+        let volume = Control::Param { target: Target::Track(0), param: Param::Volume };
+        let other = Control::Param { target: Target::Track(1), param: Param::Instrument(0) };
+        for (cc, control) in [(20, knob), (21, volume), (22, other)] {
+            app.project.midi_map.push(Mapping::new(cc, control));
+        }
+        let route = |control| crate::macros::Route { control, min: 0.0, max: 1.0 };
+        app.project.macros.push(crate::macros::Macro { name: String::new(), value: 0.0, routes: vec![route(knob), route(volume), route(other)] });
+        app.arrangement.automation.insert(0, Param::Instrument(0));
+        let kind = [InstrumentKind::Fm(Default::default()), InstrumentKind::SuperSaw(Default::default())]
+            .into_iter()
+            .find(|kind| kind.label() != app.project.tracks[0].instrument.label())
+            .unwrap();
+        app.set_instrument(0, kind);
+        assert_eq!(app.project.midi_map.iter().map(|m| m.control).collect::<Vec<_>>(), [volume, other]);
+        assert_eq!(app.project.macros[0].routes.iter().map(|r| r.control).collect::<Vec<_>>(), [volume, other]);
+        assert!(app.arrangement.automation.is_empty(), "nor is its lane shown");
+    }
+
     #[test]
     fn the_window_lists_the_assignments() {
         let mut app = app();

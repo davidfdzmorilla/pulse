@@ -145,7 +145,7 @@ impl PulseApp {
             }
         }
         let Some(recovery) = self.recovery.clone() else { return };
-        if self.is_dirty() {
+        if self.is_dirty() || self.autosave.snapshot.is_some() {
             // Even with nothing on screen moving, the next look comes.
             ctx.request_repaint_after(EVERY);
         }
@@ -158,6 +158,10 @@ impl PulseApp {
             return;
         }
         self.autosave.last = Some(now);
+        // Undone back to what is saved: the copy made of those changes goes.
+        if !self.is_dirty() && self.autosave.snapshot.is_some() {
+            self.clear_recovery();
+        }
         if !self.is_dirty() || (!self.plugins_edited && self.autosave.snapshot.as_ref() == Some(&self.project)) {
             return;
         }
@@ -399,6 +403,28 @@ mod tests {
         assert!(recovery.pending().is_some());
         next.save_to_path(&file);
         assert_eq!(recovery.pending(), None, "saved: nothing to recover");
+        let _ = std::fs::remove_dir_all(&recovery.dir);
+        let _ = std::fs::remove_dir_all(file.parent().unwrap().parent().unwrap());
+    }
+
+    /// Changes undone back to what is saved leave nothing to recover: the copy
+    /// made of them goes (it stayed, and after a crash Pulse offered them).
+    #[test]
+    fn changes_undone_back_to_the_saved_project_are_not_offered() {
+        let recovery = scratch("undone");
+        let (mut app, file) = app_with(&recovery, "undone");
+        let tempo = app.project.tempo;
+        app.project.tempo = 141.0;
+        autosave_now(&mut app);
+        assert!(recovery.pending().is_some());
+        app.project.tempo = tempo;
+        assert!(!app.is_dirty());
+        autosave_now(&mut app);
+        assert_eq!(recovery.pending(), None, "still offered");
+        // And changed again, copied again.
+        app.project.tempo = 141.0;
+        autosave_now(&mut app);
+        assert!(recovery.pending().is_some());
         let _ = std::fs::remove_dir_all(&recovery.dir);
         let _ = std::fs::remove_dir_all(file.parent().unwrap().parent().unwrap());
     }

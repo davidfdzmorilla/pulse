@@ -2768,6 +2768,17 @@ impl PulseApp {
     /// [`Self::replace_project`], leaving the recovery copy as it is.
     pub(crate) fn put_project(&mut self, project: Project, file: Option<PathBuf>) {
         self.audio.send(Command::Stop);
+        // A take going on was the other project's: it ends here, without landing.
+        for take in &self.recorder.session {
+            self.audio.send(Command::StopRecording(take.track));
+        }
+        self.audio.send(Command::SetArrangementRecord(false));
+        self.recorder = Recorder::default();
+        self.automation_take = None;
+        self.clip_automation.clear();
+        self.session_capture = None;
+        self.audio.take_recorded();
+        self.audio.take_recorded_controls();
         self.project = project;
         // What the assistant kept to compare with was of the other.
         self.mix.before = None;

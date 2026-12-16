@@ -1757,4 +1757,19 @@ mod tests {
             assert!(app.project.tracks.iter().any(|t| t.id == played), "{name}: the track recording is still there");
         }
     }
+
+    /// A new project in the middle of a take: the take was the other
+    /// project's, and nothing of it lands on this one.
+    #[test]
+    fn a_take_does_not_land_on_the_project_opened_meanwhile() {
+        let (app, _) = take_with(|app| {
+            let mut other = crate::project::Project::demo();
+            for track in &mut other.tracks {
+                track.arrangement.clear();
+            }
+            app.replace_project(other, None);
+        });
+        assert!(app.project.tracks.iter().all(|t| t.arrangement.is_empty()), "{:?}", app.status);
+        assert!(!app.is_dirty(), "the project opened is untouched");
+    }
 }

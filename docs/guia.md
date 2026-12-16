@@ -560,7 +560,7 @@ En una pista armada, los slots vacíos muestran un punto rojo.
 2. El slot se pone rojo con «Grabando · compás N».
 3. Vuelve a hacer clic para terminar. La toma se redondea a compases enteros y sigue sonando en bucle, con el bend y los controles que tocaste (ver [[Expresión: pitch bend, rueda y controles en el clip]]).
 
-Solo se graba en slots vacíos. Más sobre slots y clips en [[Session]].
+Solo se graba en slots vacíos. Si pones un clip en el slot mientras se graba, la toma va al slot libre más cercano. Más sobre slots y clips en [[Session]].
 
 ### Pasar una improvisación de la Session al Arrangement
 

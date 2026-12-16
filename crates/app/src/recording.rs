@@ -1873,4 +1873,42 @@ mod tests {
             assert_eq!(pitches, (track.id == played).then(|| vec![60]), "track {t} «{}»: {:?}", track.name, app.status);
         }
     }
+
+    /// A clip put in the slot being recorded (pasted, dragged there) before
+    /// the take ends: the take is not thrown away.
+    #[test]
+    fn a_session_take_is_kept_when_its_slot_was_filled_meanwhile() {
+        let mut app = crate::app::PulseApp::headless(crate::project::Project::demo());
+        let (audio, mut engine) = crate::app::Audio::detached();
+        app.audio = audio;
+        let other = app.project.tracks[1].clips[0].clone().expect("a clip to put there");
+        for track in &mut app.project.tracks {
+            track.armed = false;
+            track.clips = Default::default();
+        }
+        app.project.tempo = 120.0;
+        app.sync_all();
+        let mut run = |app: &mut crate::app::PulseApp, beats: f64| {
+            let mut buffer = vec![0.0; 1024];
+            for _ in 0..((beats * 0.5 * 48_000.0) / 512.0).ceil() as usize {
+                engine.process(&mut buffer, 2);
+                app.update_recording();
+            }
+        };
+        app.toggle_arm(1);
+        app.record_slot(1, 0);
+        run(&mut app, 0.5);
+        let live = app.audio.live().unwrap();
+        live.send(engine::LiveNote::note(61, 0.8));
+        run(&mut app, 0.5);
+        live.send(engine::LiveNote::note(61, 0.0));
+        run(&mut app, 0.5);
+        app.set_clip(1, 0, Some(other));
+        run(&mut app, 0.5);
+        app.stop_session_recording(1);
+        run(&mut app, 4.5);
+        let takes: Vec<usize> = app.project.tracks[1].clips.iter().enumerate().filter(|(_, c)| matches!(c, Some(engine::model::Clip::Midi(m)) if m.notes.iter().map(|n| n.pitch).eq([61]))).map(|(slot, _)| slot).collect();
+        assert_eq!(takes, vec![1], "the take is in the next slot: {:?}", app.status);
+        assert!(app.project.tracks[1].clips[0].is_some(), "and the clip put there stays");
+    }
 }

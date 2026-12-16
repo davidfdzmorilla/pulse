@@ -677,6 +677,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Duplicar {} clips", "Duplicate {} clips"),
     ("Eliminar {} clips", "Delete {} clips"),
     ("Arrastrar: fundido (entrada o salida) · doble clic: quitarlo", "Drag: fade (in or out) · double-click: remove it"),
+    ("«{}» no tiene slots libres: la toma no se guardó", "\"{}\" has no free slots: the take was not saved"),
     ("No se pueden mover pistas mientras se graba", "Tracks can't be moved while recording"),
     ("No se puede deshacer un cambio de pistas mientras se graba", "A change of tracks can't be undone while recording"),
     ("No se puede rehacer un cambio de pistas mientras se graba", "A change of tracks can't be redone while recording"),

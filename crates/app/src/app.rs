@@ -2723,6 +2723,8 @@ impl PulseApp {
     }
 
     fn step_history(&mut self, redo: bool) {
+        // The step left behind keeps its plugins as they are now.
+        self.capture_plugins();
         let before = self.project.clone();
         let step = |history: &mut History, project: &mut Project, redo: bool| if redo { history.redo(project) } else { history.undo(project) };
         if !step(&mut self.history, &mut self.project, redo) {
@@ -2734,6 +2736,15 @@ impl PulseApp {
             step(&mut self.history, &mut self.project, !redo);
             self.status = Some(if redo { tr("No se puede rehacer un cambio de pistas mientras se graba") } else { tr("No se puede deshacer un cambio de pistas mientras se graba") }.into());
             return;
+        }
+        // A plugin that comes back is as it was left when it went, not as
+        // it was when the step was taken (a state is kept only now and then).
+        for plugin in &mut self.project.plugins {
+            if !self.samples.plugins.contains_key(&plugin.id) {
+                if let Some(left) = before.plugins.iter().find(|p| p.id == plugin.id) {
+                    plugin.state = left.state.clone();
+                }
+            }
         }
         // The lanes' heights are the view's: they stay as they are.
         self.project.take_heights(&before);

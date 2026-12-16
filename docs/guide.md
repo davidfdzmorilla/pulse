@@ -561,7 +561,7 @@ On an armed track, empty slots show a red dot.
 2. The slot turns red with "Recording · bar N".
 3. Click again to finish. The take is rounded to whole bars and keeps playing in a loop, with the bend and controls you played (see [[Expression: pitch bend and controls]]).
 
-You can only record into empty slots. More about slots and clips in [[Session]].
+You can only record into empty slots. If you put a clip in the slot while it records, the take goes to the nearest free slot. More about slots and clips in [[Session]].
 
 ### Turning a Session jam into an Arrangement
 

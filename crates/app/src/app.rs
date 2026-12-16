@@ -2584,11 +2584,17 @@ impl PulseApp {
             match take {
                 Finished::Session { track, slot, start, length, notes, controls } => {
                     let Some(t) = self.project.tracks.get(track) else { continue };
-                    if t.clips[slot].is_some() {
-                        continue;
-                    }
                     let audio = t.is_audio();
+                    // Its slot filled meanwhile (a clip pasted or dragged
+                    // there): the take goes to the nearest free one.
+                    let free = (slot..t.clips.len()).chain((0..slot).rev()).find(|&s| t.clips[s].is_none());
                     let envelopes = self.take_clip_envelopes(track, slot, length);
+                    let Some(slot) = free else {
+                        self.status = Some(fill(tr("«{}» no tiene slots libres: la toma no se guardó"), &[&self.project.tracks[track].name]));
+                        // An audio take's input is still in its copy on the disk.
+                        self.take_failed |= audio;
+                        continue;
+                    };
                     let moved = envelopes.len();
                     if audio {
                         if let Some(mut clip) = self.audio_take(track, start, length) {

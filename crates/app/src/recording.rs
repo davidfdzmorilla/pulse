@@ -116,6 +116,17 @@ impl Recorder {
         punched(&passes, punch)
     }
 
+    /// After tracks were added, removed or moved (`new` is where each one is
+    /// now): what a take holds stays with its track, and goes with it.
+    pub fn follow(&mut self, new: impl Fn(usize) -> Option<usize>) {
+        self.session.retain_mut(|take| new(take.track).map(|t| take.track = t).is_some());
+        let takes = self.session.iter_mut().map(|t| (&mut t.notes, &mut t.controls));
+        for (notes, controls) in takes.chain(self.arrangement.as_mut().map(|t| (&mut t.notes, &mut t.controls))) {
+            notes.retain_mut(|n| new(n.track).map(|t| n.track = t).is_some());
+            controls.retain_mut(|(_, c)| new(c.track).map(|t| c.track = t).is_some());
+        }
+    }
+
     pub fn start_session(&mut self, track: usize, slot: usize) {
         self.session.retain(|t| t.track != track);
         self.session.push(SessionTake { track, slot, start: None, seen: false, waited: 0, stop_at: None, last_position: 0.0, notes: Vec::new(), controls: Vec::new() });
@@ -1800,5 +1811,66 @@ mod tests {
             assert_eq!(pitches, expected, "«{}»: {:?}", track.name, app.status);
         }
         assert!(app.project.tracks.iter().any(|t| t.id == played));
+    }
+
+    /// A track made in the middle of a take by something that can't be put
+    /// off (a rumble here; a bounce ending does the same): the take follows
+    /// its track to its new number.
+    #[test]
+    fn a_take_follows_its_track_when_one_is_made_above_it() {
+        let (app, played) = take_with(|app| app.make_rumble(0));
+        assert_eq!(app.project.tracks[3].id, played, "the rumble went in above it");
+        for track in &app.project.tracks {
+            let pitches: Vec<Vec<u8>> = track.arrangement.iter().map(|c| match &c.clip {
+                engine::model::Clip::Midi(m) => m.notes.iter().map(|n| n.pitch).collect(),
+                engine::model::Clip::Audio(_) => Vec::new(),
+            }).collect();
+            let expected = if track.id == played { vec![vec![60, 64]] } else { Vec::new() };
+            assert_eq!(pitches, expected, "«{}»: {:?}", track.name, app.status);
+        }
+    }
+
+    /// The same with a Session take: the clip is its track's, not the one's
+    /// that got its number.
+    #[test]
+    fn a_session_take_follows_its_track_when_one_is_made_above_it() {
+        let mut app = crate::app::PulseApp::headless(crate::project::Project::demo());
+        let (audio, mut engine) = crate::app::Audio::detached();
+        app.audio = audio;
+        for track in &mut app.project.tracks {
+            track.armed = false;
+            track.clips = Default::default();
+        }
+        app.project.tempo = 120.0;
+        app.sync_all();
+        let mut run = |app: &mut crate::app::PulseApp, beats: f64| {
+            let mut buffer = vec![0.0; 1024];
+            for _ in 0..((beats * 0.5 * 48_000.0) / 512.0).ceil() as usize {
+                engine.process(&mut buffer, 2);
+                app.update_recording();
+            }
+        };
+        let played = app.project.tracks[1].id;
+        app.toggle_arm(1);
+        app.record_slot(1, 0);
+        run(&mut app, 0.5);
+        let live = app.audio.live().unwrap();
+        live.send(engine::LiveNote::note(60, 0.8));
+        run(&mut app, 0.5);
+        live.send(engine::LiveNote::note(60, 0.0));
+        run(&mut app, 0.5);
+        app.make_rumble(0);
+        run(&mut app, 1.0);
+        let track = app.project.tracks.iter().position(|t| t.id == played).unwrap();
+        assert_eq!(track, 2, "the rumble went in above it");
+        app.stop_session_recording(track);
+        run(&mut app, 4.5);
+        for (t, track) in app.project.tracks.iter().enumerate() {
+            let pitches: Option<Vec<u8>> = match &track.clips[0] {
+                Some(engine::model::Clip::Midi(m)) => Some(m.notes.iter().map(|n| n.pitch).collect()),
+                _ => None,
+            };
+            assert_eq!(pitches, (track.id == played).then(|| vec![60]), "track {t} «{}»: {:?}", track.name, app.status);
+        }
     }
 }

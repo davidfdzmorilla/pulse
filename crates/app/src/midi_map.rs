@@ -294,6 +294,8 @@ impl PulseApp {
             Target::Track(t) => new(t).map(|t| (Target::Track(t), param)),
             other => Some((other, param)),
         });
+        // Takes going on go by track number too.
+        self.recorder.follow(new);
         // What is open, selected or measured for a track stays with it.
         for window in [&mut self.kick_window, &mut self.wave_window, &mut self.poly_window, &mut self.modular_window] {
             *window = window.and_then(new);

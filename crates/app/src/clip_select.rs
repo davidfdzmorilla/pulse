@@ -422,7 +422,8 @@ impl PulseApp {
                 let (nt, ns) = (nt as usize, ns as usize);
                 let clip = self.project.tracks[t].clips[s].as_ref()?;
                 let track = &self.project.tracks[nt];
-                let fits = matches!(clip, Clip::Audio(_)) == track.is_audio();
+                // A group track plays no clips of its own.
+                let fits = matches!(clip, Clip::Audio(_)) == track.is_audio() && !track.is_group();
                 let free = track.clips[ns].is_none() || (!copy && clips.contains(&(nt, ns)));
                 (fits && free).then_some((nt, ns))
             })
@@ -738,6 +739,24 @@ mod tests {
         // ⌫ (the menu's Delete) deletes the three.
         app.delete_selected_clip();
         assert_eq!(starts(&app), vec![(1, 0.0)]);
+    }
+
+    /// A group track plays no clips of its own: a Session clip dragged to
+    /// its column stays where it was. It went into the group, where it was
+    /// neither seen nor heard.
+    #[test]
+    fn a_session_clip_does_not_move_into_a_group() {
+        let mut app = PulseApp::headless(crate::project::Project::demo());
+        app.selected_tracks = vec![1];
+        app.selected_target = engine::Target::Track(1);
+        app.group_selected();
+        assert!(app.project.tracks[1].is_group(), "the group, then its track");
+        let slot = app.project.tracks[2].clips.iter().position(|c| c.is_some()).expect("a clip in it");
+        for copy in [false, true] {
+            assert!(!app.move_session_clips(&[(2, slot)], -1, 0, copy), "copy {copy}");
+            assert!(app.project.tracks[1].clips.iter().all(|c| c.is_none()), "copy {copy}: nothing in the group");
+            assert!(app.project.tracks[2].clips[slot].is_some(), "copy {copy}: the clip stays");
+        }
     }
 
     /// As in Live: a clip copied, an empty slot clicked, ⌘V puts it there.

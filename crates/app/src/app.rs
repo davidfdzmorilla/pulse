@@ -2709,20 +2709,29 @@ impl PulseApp {
     }
 
     pub fn undo(&mut self) {
-        let before = self.project.clone();
-        if self.history.undo(&mut self.project) {
-            // The lanes' heights are the view's: they stay as they are.
-            self.project.take_heights(&before);
-            self.after_project_replaced(Some(&before));
-        }
+        self.step_history(false);
     }
 
     pub fn redo(&mut self) {
+        self.step_history(true);
+    }
+
+    fn step_history(&mut self, redo: bool) {
         let before = self.project.clone();
-        if self.history.redo(&mut self.project) {
-            self.project.take_heights(&before);
-            self.after_project_replaced(Some(&before));
+        let step = |history: &mut History, project: &mut Project, redo: bool| if redo { history.redo(project) } else { history.undo(project) };
+        if !step(&mut self.history, &mut self.project, redo) {
+            return;
         }
+        // Takes go by track number: with other tracks, one going on would
+        // land on another. The step is taken back.
+        if self.recording_anything() && !before.tracks.iter().map(|t| t.id).eq(self.project.tracks.iter().map(|t| t.id)) {
+            step(&mut self.history, &mut self.project, !redo);
+            self.status = Some(if redo { tr("No se puede rehacer un cambio de pistas mientras se graba") } else { tr("No se puede deshacer un cambio de pistas mientras se graba") }.into());
+            return;
+        }
+        // The lanes' heights are the view's: they stay as they are.
+        self.project.take_heights(&before);
+        self.after_project_replaced(Some(&before));
     }
 
     /// After undo, redo or going back to a version: what is selected or open

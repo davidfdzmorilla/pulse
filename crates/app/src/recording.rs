@@ -1698,6 +1698,11 @@ mod tests {
     /// A MIDI take over the Arrangement on track 2 of the demo, with `meanwhile`
     /// done in the middle of it. Returns the app and the id of the track played.
     fn take_with(meanwhile: impl Fn(&mut crate::app::PulseApp)) -> (crate::app::PulseApp, u32) {
+        take_after(|_| {}, meanwhile)
+    }
+
+    /// [`take_with`], with `prepare` done to the project before recording.
+    fn take_after(prepare: impl Fn(&mut crate::app::PulseApp), meanwhile: impl Fn(&mut crate::app::PulseApp)) -> (crate::app::PulseApp, u32) {
         use crate::midi_map::Transport;
         let mut app = crate::app::PulseApp::headless(crate::project::Project::demo());
         let (audio, mut engine) = crate::app::Audio::detached();
@@ -1708,6 +1713,7 @@ mod tests {
         }
         app.project.tempo = 120.0;
         app.sync_all();
+        prepare(&mut app);
         let mut run = |app: &mut crate::app::PulseApp, beats: f64| {
             let mut buffer = vec![0.0; 1024];
             for _ in 0..((beats * 0.5 * 48_000.0) / 512.0).ceil() as usize {
@@ -1771,5 +1777,28 @@ mod tests {
         });
         assert!(app.project.tracks.iter().all(|t| t.arrangement.is_empty()), "{:?}", app.status);
         assert!(!app.is_dirty(), "the project opened is untouched");
+    }
+
+    /// Undoing in the middle of a take something that takes a track away:
+    /// the take stays whole on the track that played it.
+    #[test]
+    fn a_take_stays_on_its_track_when_an_undo_moves_it() {
+        let (app, played) = take_after(
+            |app| {
+                app.commit_history();
+                app.duplicate_track(0);
+                app.commit_history();
+            },
+            |app| app.undo(),
+        );
+        for track in &app.project.tracks {
+            let pitches: Vec<Vec<u8>> = track.arrangement.iter().map(|c| match &c.clip {
+                engine::model::Clip::Midi(m) => m.notes.iter().map(|n| n.pitch).collect(),
+                engine::model::Clip::Audio(_) => Vec::new(),
+            }).collect();
+            let expected = if track.id == played { vec![vec![60, 64]] } else { Vec::new() };
+            assert_eq!(pitches, expected, "«{}»: {:?}", track.name, app.status);
+        }
+        assert!(app.project.tracks.iter().any(|t| t.id == played));
     }
 }

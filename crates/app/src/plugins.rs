@@ -973,6 +973,40 @@ pub(crate) mod tests {
         assert_eq!(app.project.tracks[3].devices.last().unwrap().effect, Effect::Plugin(id));
     }
 
+    /// A plugin set up in its editor, removed and brought back with ⌘Z (its
+    /// device, its track, or the instrument put in its place): it comes back
+    /// as it was left, not as it was when it was last saved.
+    #[test]
+    fn a_removed_plugin_comes_back_with_its_settings() {
+        let removals: [(&str, fn(&mut PulseApp)); 3] = [
+            ("device", |app| app.remove_device(Target::Track(3), app.project.tracks[3].devices.len() - 1)),
+            ("track", |app| app.delete_track(3)),
+            ("redo", |app| {
+                app.remove_device(Target::Track(3), app.project.tracks[3].devices.len() - 1);
+                app.commit_history();
+                app.undo();
+                app.undo();
+                app.redo();
+                app.redo();
+            }),
+        ];
+        for (name, remove) in removals {
+            let mut app = app();
+            let gain = app.plugin_library.found[1].clone();
+            app.commit_history();
+            app.add_plugin_effect(Target::Track(3), &gain);
+            let Effect::Plugin(id) = app.project.tracks[3].devices.last().unwrap().effect else { panic!() };
+            app.commit_history();
+            app.samples.plugins[&id].set(0, 0.25);
+            app.commit_history();
+            remove(&mut app);
+            app.commit_history();
+            app.undo();
+            assert_eq!(app.project.tracks[3].devices.last().unwrap().effect, Effect::Plugin(id), "{name}");
+            assert_eq!(app.samples.plugins[&id].value(0), 0.25, "{name}");
+        }
+    }
+
     /// A plugin effect goes into a saved chain with its state, and comes back
     /// from it as a new instance with that state; ⌘Z takes it away.
     #[test]

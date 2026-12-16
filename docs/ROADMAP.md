@@ -15,11 +15,11 @@ Pulse is in `0.x`: any release may change things (how versions are numbered:
 projects saved with it open and sound the same in every 1.x, and work is not
 lost. It is released when all of this holds:
 
-| Criterion | State (2026-12-15) |
+| Criterion | State (2026-12-16) |
 |---|---|
 | Stable project format: a project saved in 1.0 opens the same in any 1.x, with tests that hold it | Saved projects already keep their sound when a fix changes it; the format is not frozen |
-| Every area audited, each finding fixed with a test | Audited so far: saving and recovery, MIDI, automation. The other areas are pending |
-| No known crash or loss of work, over some weeks of real use | Not yet: the automation audit found one more crash (fixed in #312) |
+| Every area audited, each finding fixed with a test | Audited so far: saving and recovery, MIDI, automation, audio and recording, export. Pending: VST3 plugins, Session and Arrangement |
+| No known crash or loss of work, over some weeks of real use | Not yet: the automation audit found one more crash (fixed in #312), and the recording audit takes that were lost (fixed in #317 to #322) |
 | Windows published, or 1.0 said plainly to be macOS only | Windows packages are not attached to releases (see Platforms) |
 | The updater checked end to end on every platform published | Not checked for 1.0 |
 

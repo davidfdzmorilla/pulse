@@ -784,10 +784,20 @@ fn final_of(temporary: &Path) -> PathBuf {
     temporary.with_file_name(name.strip_suffix(".tmp.wav").unwrap_or(name))
 }
 
+/// Where an encoded file waits until all of its export are: beside where it
+/// goes, hidden.
+fn encoded(path: &Path) -> PathBuf {
+    let name = path.file_name().map_or_else(|| "export".into(), |n| n.to_string_lossy().into_owned());
+    path.with_file_name(format!(".{name}.part"))
+}
+
 /// Encodes the temporary WAVs to the settings' format, a few at a time, and
 /// removes them. The files written; `clipped` counts the samples over full scale.
+/// They only take their names once all are encoded: failed or cancelled on
+/// the way, none is left, and what was there before stays.
 fn encode_all(temporaries: Vec<PathBuf>, settings: &Settings, clipped: &mut usize, cancel: &AtomicBool) -> Result<Vec<PathBuf>, String> {
     let finals: Vec<PathBuf> = temporaries.iter().map(|t| final_of(t)).collect();
+    let parts: Vec<PathBuf> = finals.iter().map(|f| encoded(f)).collect();
     let next = std::sync::atomic::AtomicUsize::new(0);
     let results: Vec<std::sync::Mutex<Option<Result<usize, String>>>> = temporaries.iter().map(|_| std::sync::Mutex::new(None)).collect();
     // FLAC holds a file's frames in memory until it is written: not too many at once.
@@ -809,14 +819,35 @@ fn encode_all(temporaries: Vec<PathBuf>, settings: &Settings, clipped: &mut usiz
     for temporary in &temporaries {
         let _ = std::fs::remove_file(temporary);
     }
+    let mut total = 0;
+    let mut outcome = if cancel.load(Ordering::Relaxed) { Err(tr("Exportación cancelada").to_string()) } else { Ok(()) };
     for result in results {
-        *clipped += result.into_inner().ok().flatten().unwrap_or_else(|| Err(tr("Exportación cancelada").into()))?;
+        match result.into_inner().ok().flatten().unwrap_or_else(|| Err(tr("Exportación cancelada").into())) {
+            Ok(count) => total += count,
+            Err(e) => outcome = outcome.and(Err(e)),
+        }
     }
+    if outcome.is_ok() {
+        for (part, to) in parts.iter().zip(&finals) {
+            if let Err(e) = std::fs::rename(part, to) {
+                outcome = Err(fill(tr("No se pudo guardar {}: {}"), &[&to.display(), &e]));
+                break;
+            }
+        }
+    }
+    if let Err(e) = outcome {
+        for part in &parts {
+            let _ = std::fs::remove_file(part);
+        }
+        return Err(e);
+    }
+    *clipped += total;
     Ok(finals)
 }
 
-/// Encodes a 32-bit float WAV to FLAC or MP3 at `to`. How many samples were
-/// over full scale (clipped).
+/// Encodes a 32-bit float WAV to the FLAC or MP3 that goes to `to`, written
+/// where it waits (see [`encoded`]). How many samples were over full scale
+/// (clipped).
 fn encode(from: &Path, to: &Path, settings: &Settings) -> Result<usize, String> {
     let reader = hound::WavReader::open(from).map_err(|e| fill(tr("No se pudo leer {}: {}"), &[&from.display(), &e]))?;
     let rate = reader.spec().sample_rate;
@@ -877,7 +908,7 @@ fn encode(from: &Path, to: &Path, settings: &Settings) -> Result<usize, String> 
             out
         }
     };
-    crate::store::write_atomic(to, &bytes)?;
+    crate::store::write_atomic(&encoded(to), &bytes)?;
     Ok(clipped)
 }
 
@@ -2330,6 +2361,39 @@ mod tests {
             let mut files = report.files.clone();
             files.sort();
             assert_eq!(left, files, "{format:?}: only the files");
+            std::fs::remove_dir_all(&dir).ok();
+        }
+    }
+
+    /// An export that fails (or is cancelled) while its files are encoded,
+    /// some of them already done: none is left, and the files of an earlier
+    /// export are as they were.
+    #[test]
+    fn an_export_stopped_while_encoding_leaves_nothing_behind() {
+        for format in [Format::Flac, Format::Mp3] {
+            let dir = std::env::temp_dir().join(format!("pulse-export-encode-{}-{format:?}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            let settings = Settings { format, ..Default::default() };
+            let names = ["a", "b", "c", "d"];
+            let temporaries: Vec<PathBuf> = names.iter().map(|n| temporary(&dir.join(format!("{n}.{}", format.extension())))).collect();
+            let tone: Vec<f32> = (0..4800).map(|i| (i as f32 * 0.05).sin() * 0.5).collect();
+            for (k, temporary) in temporaries.iter().enumerate() {
+                // The third can't be read: its encoding fails.
+                if k == 2 {
+                    std::fs::write(temporary, b"not a wav").unwrap();
+                } else {
+                    write(temporary, &tone, &tone, 48_000, BitDepth::Float32, 1.0).unwrap();
+                }
+            }
+            let earlier = dir.join(format!("a.{}", format.extension()));
+            std::fs::write(&earlier, b"earlier").unwrap();
+            let result = encode_all(temporaries, &settings, &mut 0, &AtomicBool::new(false));
+            assert!(result.is_err(), "{format:?}");
+            let mut left: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).collect();
+            left.sort();
+            assert_eq!(left, vec![earlier.clone()], "{format:?}");
+            assert_eq!(std::fs::read(&earlier).unwrap(), b"earlier", "{format:?}: the earlier export is untouched");
             std::fs::remove_dir_all(&dir).ok();
         }
     }

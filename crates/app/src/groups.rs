@@ -125,6 +125,10 @@ impl PulseApp {
         if !self.project.tracks.get(g).is_some_and(|t| t.is_group()) {
             return;
         }
+        if self.recording_anything() {
+            self.status = Some(tr("No se pueden desagrupar pistas mientras se graba").into());
+            return;
+        }
         let ids = self.track_ids();
         let tracks = &mut self.project.tracks;
         let inside = children(tracks, g);

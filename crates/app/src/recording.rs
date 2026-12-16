@@ -1694,4 +1694,67 @@ mod tests {
             }
         }
     }
+
+    /// A MIDI take over the Arrangement on track 2 of the demo, with `meanwhile`
+    /// done in the middle of it. Returns the app and the id of the track played.
+    fn take_with(meanwhile: impl Fn(&mut crate::app::PulseApp)) -> (crate::app::PulseApp, u32) {
+        use crate::midi_map::Transport;
+        let mut app = crate::app::PulseApp::headless(crate::project::Project::demo());
+        let (audio, mut engine) = crate::app::Audio::detached();
+        app.audio = audio;
+        for track in &mut app.project.tracks {
+            track.armed = false;
+            track.arrangement.clear();
+        }
+        app.project.tempo = 120.0;
+        app.sync_all();
+        let mut run = |app: &mut crate::app::PulseApp, beats: f64| {
+            let mut buffer = vec![0.0; 1024];
+            for _ in 0..((beats * 0.5 * 48_000.0) / 512.0).ceil() as usize {
+                engine.process(&mut buffer, 2);
+                app.update_recording();
+            }
+        };
+        let played = app.project.tracks[2].id;
+        app.selected_target = engine::Target::Track(2);
+        app.transport(Transport::Record);
+        run(&mut app, 0.5);
+        let live = app.audio.live().unwrap();
+        live.send(engine::LiveNote::note(60, 0.8));
+        run(&mut app, 0.5);
+        live.send(engine::LiveNote::note(60, 0.0));
+        run(&mut app, 0.5);
+        meanwhile(&mut app);
+        run(&mut app, 0.5);
+        live.send(engine::LiveNote::note(64, 0.8));
+        run(&mut app, 0.5);
+        live.send(engine::LiveNote::note(64, 0.0));
+        run(&mut app, 0.5);
+        if app.is_arrangement_recording() {
+            app.transport(Transport::Record);
+        }
+        run(&mut app, 0.5);
+        assert!(!app.is_arrangement_recording());
+        (app, played)
+    }
+
+    /// Deleting or duplicating a track in the middle of a take: the take stays
+    /// whole on the track that played it. Takes go by track number, so it
+    /// landed on the track that got that number.
+    #[test]
+    fn a_take_stays_on_its_track_when_tracks_change_meanwhile() {
+        let actions: [(&str, fn(&mut crate::app::PulseApp)); 3] = [("delete", |app| app.delete_track(0)), ("duplicate", |app| app.duplicate_track(0)), ("delete it", |app| app.delete_track(2))];
+        for (name, action) in actions {
+            let (app, played) = take_with(action);
+            for track in &app.project.tracks {
+                let pitches: Vec<Vec<u8>> = track.arrangement.iter().map(|c| match &c.clip {
+                    engine::model::Clip::Midi(m) => m.notes.iter().map(|n| n.pitch).collect(),
+                    engine::model::Clip::Audio(_) => Vec::new(),
+                }).collect();
+                let expected = if track.id == played { vec![vec![60, 64]] } else { Vec::new() };
+                assert_eq!(pitches, expected, "{name}: «{}»: {:?}", track.name, app.status);
+            }
+            assert!(app.project.tracks.iter().any(|t| t.id == played), "{name}: the track recording is still there");
+        }
+    }
 }

@@ -122,7 +122,8 @@ impl PulseApp {
 
     /// Takes a group's tracks out of it, and the group away.
     pub fn ungroup(&mut self, g: usize) {
-        if !self.project.tracks.get(g).is_some_and(|t| t.is_group()) {
+        // One track is always kept: not an empty group that is the only one.
+        if !self.project.tracks.get(g).is_some_and(|t| t.is_group()) || self.project.tracks.len() <= 1 {
             return;
         }
         if self.recording_anything() {
@@ -365,6 +366,23 @@ mod tests {
             assert!(shown.contains(&"▸ Grupo 1".to_string()));
             assert!(!shown.contains(&inside), "folded: {shown:?}");
         }
+    }
+
+    /// A group left alone and empty (its tracks deleted, and every other):
+    /// ungrouping it would leave the project with no tracks. One always stays.
+    #[test]
+    fn the_last_track_is_not_ungrouped_away() {
+        let mut app = app();
+        app.selected_tracks = vec![0];
+        app.selected_target = Target::Track(0);
+        app.group_selected();
+        assert!(app.project.tracks[0].is_group());
+        while app.project.tracks.len() > 1 {
+            app.delete_track(1);
+        }
+        assert!(app.project.tracks[0].is_group(), "the group, alone");
+        app.ungroup(0);
+        assert_eq!(app.project.tracks.len(), 1);
     }
 
     /// A group's slot plays its tracks' clips of that scene, through the engine.

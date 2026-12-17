@@ -1261,6 +1261,7 @@ Elige el **Warp**:
 - **Marcadores** de warp y **Quitar** (ver abajo).
 - **Trocear → A Drum Pads** y **Separar en stems** (ver [[Trocear y separar stems]]).
 - **Afinación → Editar notas…**: afinar la voz nota a nota (ver abajo).
+- **Armonía → Armonizar…**: una segunda voz sacada de esta (ver abajo).
 - **Carril**: envolventes del clip (ver [[Automatización]]).
 
 ### Afinar una voz nota a nota
@@ -1289,6 +1290,37 @@ Como Melodyne: en un clip con una voz, o un instrumento que toque una nota a la 
 - La voz conserva su timbre al moverla (sus vocales no cambian, no suena «a ardilla») y dura lo mismo. Lo que no tocas queda exactamente igual.
 - Al soltar, el clip pasa a sonar un archivo nuevo con la voz afinada, en la carpeta **Afinados** del proyecto. Las copias de ese clip cambian con él; otros clips que usen la grabación original, no.
 - Al guardar se borran los archivos afinados de las pruebas que no llegaste a guardar. Los de un proyecto guardado o de una versión se conservan.
++++
+
+### Armonizar una voz
+
+De una voz cantada saca una segunda voz: las mismas palabras y el mismo ritmo, en otras notas que hacen armonía con la melodía.
+
+1. Selecciona el clip de la voz y pulsa **Armonía → Armonizar…**.
+2. Elige la voz. La primera vez analiza la voz unos segundos.
+3. Sale una pista de audio nueva bajo la de la voz, con la armonía en el mismo sitio, 3 dB por debajo. Mézclala a tu gusto: más baja y abierta a un lado suele quedar mejor.
+
+| Voz | Qué canta |
+|---|---|
+| **Tercera arriba** | La segunda voz de siempre, por encima de la melodía |
+| **Tercera abajo** | Una segunda voz por debajo de la melodía |
+| **Quinta arriba** | Una voz alta y abierta: con una tercera, un coro de tres voces |
+| **Sexta abajo** | Las notas de la tercera de arriba, una octava más grave |
+
+- Para un coro, armoniza el mismo clip varias veces: cada voz va a su pista.
+- Cada nota de la armonía se elige en la escala, no a una distancia fija: sobre un Do en Do mayor la tercera es un Mi, y sobre un Re, un Fa.
+- Donde la canción tiene acordes (ver [[Pista de acordes]]), la armonía usa las notas de cada acorde. Donde no, la **Escala** del proyecto. Sin escala, la que canta la propia voz: te la dice al terminar.
+- La armonía sale afinada aunque la voz no lo esté, y conserva su vibrato.
+- {⌘Z} quita la pista.
+
+> Consejo: afina primero la voz (ver arriba) y armoniza después. Si cambias los acordes o la melodía, borra la pista de la armonía y vuelve a armonizar.
+
++++ Detalles
+- Es para una voz, o un instrumento que toque una nota a la vez. Con acordes o varias voces a la vez no encuentra notas.
+- Las «s», las respiraciones y los silencios quedan como en la voz original.
+- La voz conserva su timbre, como al afinarla. Cuanto más lejos va la armonía (la quinta, la sexta), más se nota que es la misma persona.
+- En un clip del Arrangement sigue los acordes que tiene debajo. En uno de Session usa solo la escala.
+- La armonía es un archivo nuevo, en la carpeta **Armonizados** del proyecto. El clip de la voz no cambia.
 +++
 
 ### Ajustar un audio cuyo tempo varía

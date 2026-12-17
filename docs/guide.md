@@ -1262,6 +1262,7 @@ Choose the **Warp**:
 - Warp **Markers** and **Remove** (see below).
 - **Slice → To Drum Pads** and **Separate into stems…** (see [[Slicing and separating stems]]).
 - **Tuning → Edit notes…**: tune a vocal note by note (see below).
+- **Harmony → Harmonize…**: a second voice made from this one (see below).
 - **Lane**: clip envelopes (see [[Automation]]).
 
 ### Tuning a vocal note by note
@@ -1290,6 +1291,37 @@ Like Melodyne: on a clip with a vocal, or an instrument that plays one note at a
 - The voice keeps its timbre when you move it (its vowels don't change, it doesn't sound "chipmunky") and keeps the same length. What you don't touch stays exactly the same.
 - When you let go, the clip switches to playing a new file with the tuned vocal, in the project's **Afinados** ("Tuned") folder. Copies of that clip change with it; other clips using the original recording don't.
 - Saving deletes the tuned files of tries you never saved. Those of a saved project or of a version are kept.
++++
+
+### Harmonizing a vocal
+
+From a sung vocal it makes a second voice: the same words and the same rhythm, on other notes that harmonize with the melody.
+
+1. Select the vocal's clip and press **Harmony → Harmonize…**.
+2. Choose the voice. The first time, it analyzes the voice for a few seconds.
+3. A new audio track appears under the vocal's, with the harmony in the same place, 3 dB lower. Mix it to taste: lower and panned to one side usually sits better.
+
+| Voice | What it sings |
+|---|---|
+| **Third above** | The classic second voice, above the melody |
+| **Third below** | A second voice below the melody |
+| **Fifth above** | A high, open voice: with a third, a three-part choir |
+| **Sixth below** | The notes of the third above, an octave lower |
+
+- For a choir, harmonize the same clip several times: each voice goes to its own track.
+- Each note of the harmony is chosen in the scale, not at a fixed distance: over a C in C major the third is an E, and over a D, an F.
+- Where the song has chords (see [[Chord track]]), the harmony uses each chord's notes. Where it doesn't, the project's **Scale**. With no scale, the one the voice itself sings in: it tells you when it finishes.
+- The harmony comes out in tune even if the vocal isn't, and keeps its vibrato.
+- {⌘Z} removes the track.
+
+> Tip: tune the vocal first (see above) and harmonize after. If you change the chords or the melody, delete the harmony's track and harmonize again.
+
++++ Details
+- It is for one voice, or an instrument that plays one note at a time. With chords or several voices at once it finds no notes.
+- The "s" sounds, the breaths and the silences stay as in the original vocal.
+- The voice keeps its timbre, as when tuning it. The further the harmony goes (the fifth, the sixth), the more it shows that it is the same person.
+- In an Arrangement clip it follows the chords under it. In a Session clip it uses the scale only.
+- The harmony is a new file, in the project's **Armonizados** folder. The vocal's clip doesn't change.
 +++
 
 ### Fitting audio whose tempo varies

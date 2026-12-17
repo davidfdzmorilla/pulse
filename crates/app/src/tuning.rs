@@ -98,6 +98,11 @@ impl Tuner {
     pub fn analysing(&self, source: &str) -> bool {
         self.jobs.iter().any(|(s, _)| s == source)
     }
+
+    /// A file being written in the background: saving waits for it.
+    pub(crate) fn writing(&mut self, write: std::thread::JoinHandle<()>) {
+        self.writes.push(write);
+    }
 }
 
 impl PulseApp {
@@ -129,16 +134,26 @@ impl PulseApp {
     /// if it hasn't been.
     pub fn open_tuning(&mut self, clip: ClipRef) {
         let Some(source) = self.tuning_source(clip) else { return };
-        self.tuner.open = Some(clip);
-        self.tuner.selected.clear();
-        if self.tuner.analysis(&source).is_some() || self.tuner.analysing(&source) {
+        if !self.analyse_voice(&source) {
+            self.status = Some(tr("No se encuentra el audio de este clip").into());
             return;
         }
-        let sample = self.sample(&source);
+        self.tuner.open = Some(clip);
+        self.tuner.selected.clear();
+        if self.tuner.analysing(&source) {
+            self.status = Some(tr("Analizando la voz: sus notas y su afinación…").into());
+        }
+    }
+
+    /// Has the voice in the file `source` analysed (on a thread), if it isn't
+    /// or being; false if the file is not there.
+    pub(crate) fn analyse_voice(&mut self, source: &str) -> bool {
+        if self.tuner.analysis(source).is_some() || self.tuner.analysing(source) {
+            return true;
+        }
+        let sample = self.sample(source);
         if sample.frames() == 0 {
-            self.status = Some(tr("No se encuentra el audio de este clip").into());
-            self.tuner.open = None;
-            return;
+            return false;
         }
         let job: Job = Arc::new(Mutex::new(None));
         let out = job.clone();
@@ -147,8 +162,8 @@ impl PulseApp {
             let analysis = stems::tune::analyse(&mono, sample.sample_rate);
             *out.lock().unwrap_or_else(|e| e.into_inner()) = Some(analysis);
         });
-        self.tuner.jobs.push((source, job));
-        self.status = Some(tr("Analizando la voz: sus notas y su afinación…").into());
+        self.tuner.jobs.push((source.to_string(), job));
+        true
     }
 
     /// Every frame: analyses finished.

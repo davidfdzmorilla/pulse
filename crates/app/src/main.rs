@@ -120,6 +120,8 @@ mod browser_tests;
 #[cfg(test)]
 mod scroll_tests;
 #[cfg(test)]
+mod random_edits_tests;
+#[cfg(test)]
 mod readme_shots;
 #[cfg(test)]
 mod english_review;

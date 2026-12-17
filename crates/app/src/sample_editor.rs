@@ -60,6 +60,7 @@ pub fn show(app: &mut PulseApp, ui: &mut egui::Ui, clip_ref: ClipRef, playhead: 
     let mut clip = before.clone();
     let mut slice = false;
     let mut separate = false;
+    let mut harmonize = None;
     let (mut detect, mut use_tempo) = (false, false);
     let (mut detect_key, mut follow_to) = (false, None);
     let mut lyrics_command = None;
@@ -216,6 +217,19 @@ pub fn show(app: &mut PulseApp, ui: &mut egui::Ui, clip_ref: ClipRef, playhead: 
                 if ui.button(if tuned { tr("Editar notas… ✓") } else { tr("Editar notas…") }).on_hover_text(tr("Las notas de la voz sobre el teclado: arrastra cada una a otra nota, afínala o quítale el vibrato (como Melodyne)")).clicked() {
                     app.open_tuning(clip_ref);
                 }
+            });
+            ui.horizontal(|ui| {
+                label(ui, tr("Armonía"));
+                crate::widgets::menu_button(ui, tr("Armonizar…"), |ui| {
+                    for voice in crate::harmonize::Voice::ALL {
+                        if ui.button(voice.label()).on_hover_text(voice.hint()).clicked() {
+                            harmonize = Some(voice);
+                            ui.close();
+                        }
+                    }
+                })
+                .response
+                .on_hover_text(tr("Una segunda voz sacada de esta, en una pista de audio nueva bajo ella: sigue los acordes de la canción o la escala del proyecto"));
             });
             ui.horizontal(|ui| {
                 label(ui, "Stems");
@@ -511,6 +525,9 @@ pub fn show(app: &mut PulseApp, ui: &mut egui::Ui, clip_ref: ClipRef, playhead: 
     }
     if separate {
         app.separate_stems(clip_ref);
+    }
+    if let Some(voice) = harmonize {
+        app.harmonize(clip_ref, voice);
     }
     if detect {
         app.detect_tempo(vec![clip_ref], true);

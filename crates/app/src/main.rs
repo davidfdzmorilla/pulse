@@ -53,6 +53,7 @@ mod en;
 mod guide;
 #[cfg(test)]
 mod offscreen;
+mod harmonize;
 mod harmony;
 mod freeze;
 mod history;

@@ -399,6 +399,7 @@ pub struct PulseApp {
     pub voice: crate::voice_play::Voice,
     /// Tuning recorded voices note by note (see `tuning`).
     pub tuner: crate::tuning::Tuner,
+    pub harmonizer: crate::harmonize::Harmonizer,
     /// A hummed tune being heard, to make a song of (see `hum_song`).
     pub hum_song: Option<crate::hum_song::HumJob>,
     /// The accompaniment written last (see `accompany`).
@@ -632,6 +633,7 @@ impl PulseApp {
             arrange: Default::default(),
             voice: Default::default(),
             tuner: Default::default(),
+            harmonizer: Default::default(),
             hum_song: None,
             accompaniment: None,
             chord_lane: Default::default(),
@@ -3504,6 +3506,7 @@ impl eframe::App for PulseApp {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
         self.follow_tuning(&ctx);
+        self.follow_harmonies();
         self.follow_hum_song(&ctx);
         self.update_title(&ctx);
         crate::export::window(self, &ctx);

@@ -3532,6 +3532,47 @@ Cómo quedan:
 - Un clip que en el Arrangement dura más que él mismo se repite como suena. Los clips desactivados no van.
 +++
 
+## Partitura y hoja de acordes
+
+Pulse escribe la canción en papel de dos maneras: una **partitura** con la melodía y los acordes, para abrirla en un programa de partituras, y una **hoja de acordes** en PDF, para imprimirla y tocar.
+
+### Partitura (MusicXML)
+
+1. Selecciona la pista MIDI que lleva la melodía.
+2. Elige **Archivo › Exportar partitura (MusicXML)…** y di dónde guardarla.
+
+El archivo **.musicxml** se abre en MuseScore, Sibelius, Finale, Dorico y los demás programas de partituras. Lleva:
+
+- La **melodía** de la pista seleccionada, como suena en el Arrangement.
+- Los **acordes** de la [[Pista de acordes]], sobre el pentagrama.
+- Los **marcadores** de la canción, como nombres de sección.
+- La **tonalidad** (su armadura), el **tempo** y los **compases**, con sus cambios.
+
+Sin pista MIDI seleccionada, o si es una batería, la partitura lleva solo los acordes.
+
+> Consejo: si la melodía la cantas, pásala antes a notas con [[Audio a MIDI]] y selecciona esa pista.
+
++++ Cómo se escribe la melodía
+- A una sola voz: de las notas que empiezan a la vez queda la más aguda, y cada nota acaba donde empieza la siguiente.
+- Cada nota va a la semicorchea más cercana. Los tresillos y el swing quedan aproximados: corrígelos en el programa de partituras.
+- Una melodía grave se escribe en clave de fa.
+- Los clips desactivados no van. Lo que una pista que sigue los acordes cambia al sonar tampoco: van las notas escritas.
++++
+
+### Hoja de acordes (PDF)
+
+Elige **Archivo › Exportar hoja de acordes (PDF)…**.
+
+Es una página con los acordes de la [[Pista de acordes]] compás a compás, cuatro compases por línea:
+
+- Arriba, el nombre del proyecto, la tonalidad, el tempo y el compás.
+- Cada **marcador** empieza una línea, con su nombre encima.
+- Cada acorde está donde cae dentro de su compás.
+- Un compás que sigue con el acorde anterior lleva **%**. Donde no suena ninguno pone **N.C.**
+- Los cambios de compás se indican sobre el compás donde ocurren.
+
+> Nota: la hoja no lleva la melodía ni la letra. Necesita acordes en la pista de acordes.
+
 ## Exportar audio
 
 Convierte tu canción en un archivo de audio para escucharla, compartirla o publicarla, o en una pista por archivo (stems) para mezclarla en otro sitio. Abre el diálogo con {⇧⌘R} (**Archivo › Exportar audio…**).

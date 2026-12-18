@@ -64,6 +64,8 @@ pub const MENUS: [(&str, &[Item]); 8] = [
             Run(C::ImportMidi, "Importar MIDI…", ""),
             Run(C::Export, "Exportar audio…", "⇧r"),
             Run(C::ExportMidi, "Exportar MIDI…", ""),
+            Run(C::ExportScore, "Exportar partitura (MusicXML)…", ""),
+            Run(C::ExportChordSheet, "Exportar hoja de acordes (PDF)…", ""),
             Run(C::MixAssistant, "Asistente de mezcla y master…", ""),
             Separator,
             Run(C::ShowFolder, "Mostrar la carpeta de Pulse", ""),

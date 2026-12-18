@@ -31,6 +31,8 @@ pub enum Command {
     ImportMidi,
     Export,
     ExportMidi,
+    ExportScore,
+    ExportChordSheet,
     ShowFolder,
     Quit,
     Undo,
@@ -237,6 +239,8 @@ impl PulseApp {
             Command::ImportAudio => self.choose_samples(crate::app::Placement::Auto),
             Command::ImportMidi => self.choose_midi_files(),
             Command::ExportMidi => self.export_song_midi(),
+            Command::ExportScore => self.export_score(),
+            Command::ExportChordSheet => self.export_chord_sheet(),
             Command::Export => self.open_panel(crate::app::Panel::Export),
             Command::Quit => {
                 if self.may_discard() {

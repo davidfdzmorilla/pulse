@@ -3529,6 +3529,47 @@ How they end up:
 - A clip that lasts longer in the Arrangement than itself repeats as it plays. Deactivated clips aren't included.
 +++
 
+## Score and chord sheet
+
+Pulse writes the song on paper in two ways: a **score** with the melody and the chords, to open in a notation program, and a **chord sheet** as a PDF, to print and play from.
+
+### Score (MusicXML)
+
+1. Select the MIDI track that carries the melody.
+2. Choose **File › Export score (MusicXML)…** and say where to save it.
+
+The **.musicxml** file opens in MuseScore, Sibelius, Finale, Dorico and the other notation programs. It carries:
+
+- The **melody** of the selected track, as it sounds in the Arrangement.
+- The **chords** of the [[Chord track]], above the staff.
+- The song's **markers**, as section names.
+- The **key** (its signature), the **tempo** and the **time signatures**, with their changes.
+
+With no MIDI track selected, or if it is a drum track, the score carries the chords only.
+
+> Tip: if you sing the melody, turn it into notes first with [[Audio to MIDI]] and select that track.
+
++++ How the melody is written
+- As a single voice: of the notes that start together the highest stays, and each note ends where the next one starts.
+- Each note goes to the nearest sixteenth. Triplets and swing come out approximate: fix them in the notation program.
+- A low melody is written in bass clef.
+- Disabled clips are left out. So is what a track that follows the chords changes when it plays: the written notes go.
++++
+
+### Chord sheet (PDF)
+
+Choose **File › Export chord sheet (PDF)…**.
+
+It is a page with the chords of the [[Chord track]] bar by bar, four bars to a line:
+
+- At the top, the project's name, the key, the tempo and the time signature.
+- Each **marker** starts a line, with its name above it.
+- Each chord sits where it falls inside its bar.
+- A bar that carries on with the previous chord shows **%**. Where none sounds it says **N.C.**
+- Time signature changes are shown above the bar where they happen.
+
+> Note: the sheet doesn't carry the melody or the lyrics. It needs chords on the chord track.
+
 ## Exporting audio
 
 Turn your song into an audio file to listen to, share or release, or into one track per file (stems) to mix it elsewhere. Open the dialog with {⇧⌘R} (**File › Export Audio…**).

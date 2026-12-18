@@ -572,28 +572,8 @@ impl PulseApp {
     pub fn song_parts(&self) -> Vec<Part> {
         let mut parts = Vec::new();
         for track in self.project.tracks.iter().filter(|t| !t.is_audio() && !t.is_group()) {
-            let mut notes: Vec<Note> = Vec::new();
-            for placed in &track.arrangement {
-                let Clip::Midi(clip) = &placed.clip else { continue };
-                if clip.muted {
-                    continue;
-                }
-                // A clip shorter in the Arrangement than its own length plays
-                // that much; longer, it loops.
-                let mut offset = 0.0;
-                while offset < placed.length - 1e-9 && clip.length > 0.0 {
-                    for n in &clip.notes {
-                        let start = offset + n.start;
-                        if n.start < clip.length && start < placed.length - 1e-9 {
-                            let length = n.length.min(clip.length - n.start).min(placed.length - start);
-                            notes.push(Note { start: placed.start + start, length, ..*n });
-                        }
-                    }
-                    offset += clip.length;
-                }
-            }
+            let notes = arranged_notes(track);
             if !notes.is_empty() {
-                notes.sort_by(|a, b| a.start.total_cmp(&b.start));
                 // The clips' lanes along the song, as the engine plays them.
                 let heard: Vec<ArrangementClip> = track.arrangement.iter().filter(|p| matches!(&p.clip, Clip::Midi(m) if !m.muted)).cloned().collect();
                 let controls = crate::clip_split::join_controls(&heard, 0.0);
@@ -631,6 +611,33 @@ impl PulseApp {
             Err(e) => fill(tr("No se pudo guardar el MIDI: {}"), &[&e]),
         });
     }
+}
+
+/// The notes a track's MIDI clips play along the Arrangement, in song beats
+/// and in order: a clip longer there than its own length loops.
+pub fn arranged_notes(track: &crate::project::Track) -> Vec<Note> {
+    let mut notes: Vec<Note> = Vec::new();
+    for placed in &track.arrangement {
+        let Clip::Midi(clip) = &placed.clip else { continue };
+        if clip.muted {
+            continue;
+        }
+        // A clip shorter in the Arrangement than its own length plays
+        // that much; longer, it loops.
+        let mut offset = 0.0;
+        while offset < placed.length - 1e-9 && clip.length > 0.0 {
+            for n in &clip.notes {
+                let start = offset + n.start;
+                if n.start < clip.length && start < placed.length - 1e-9 {
+                    let length = n.length.min(clip.length - n.start).min(placed.length - start);
+                    notes.push(Note { start: placed.start + start, length, ..*n });
+                }
+            }
+            offset += clip.length;
+        }
+    }
+    notes.sort_by(|a, b| a.start.total_cmp(&b.start));
+    notes
 }
 
 /// Whether `path` is a MIDI file (by its extension).

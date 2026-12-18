@@ -9,6 +9,7 @@
 //! `HTDemucs._spec` / `_ispec`; the tests compare each against PyTorch's results.
 
 pub mod chord;
+pub mod clean;
 pub mod drums;
 pub mod key;
 pub mod loudness;

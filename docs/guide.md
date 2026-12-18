@@ -1263,6 +1263,7 @@ Choose the **Warp**:
 - **Slice → To Drum Pads** and **Separate into stems…** (see [[Slicing and separating stems]]).
 - **Tuning → Edit notes…**: tune a vocal note by note (see below).
 - **Harmony → Harmonize…**: a second voice made from this one (see below).
+- **Cleanup → Clean noise…**: removes the hum and turns down the take's background noise (see below).
 - **Lane**: clip envelopes (see [[Automation]]).
 
 ### Tuning a vocal note by note
@@ -1322,6 +1323,35 @@ From a sung vocal it makes a second voice: the same words and the same rhythm, o
 - The voice keeps its timbre, as when tuning it. The further the harmony goes (the fifth, the sixth), the more it shows that it is the same person.
 - In an Arrangement clip it follows the chords under it. In a Session clip it uses the scale only.
 - The harmony is a new file, in the project's **Armonizados** folder. The vocal's clip doesn't change.
++++
+
+### Cleaning a take
+
+Removes the mains hum and turns down the background noise of a recording: the preamp's hiss, a fan, the room.
+
+1. Select the clip and press **Cleanup → Clean noise…**.
+2. Choose how much. It takes a few seconds.
+3. The clip switches to the clean take. At the bottom it tells you what it found: the hum (50 or 60 Hz) and how far the noise went down.
+
+| How much | What it does |
+|---|---|
+| **Soft** | Turns the noise down 9 dB: you can hardly tell it was touched |
+| **Normal** | Turns the noise down 16 dB: for nearly every take |
+| **Strong** | Turns the noise down 26 dB: for very noisy takes; it may eat the tails of the quietest notes |
+
+- You don't need to point it at a silence: it hears the noise in the take itself.
+- The hum is removed whole, at any setting. The noise is turned down, not off: a take with a dead silent background sounds chopped.
+- If the take is already clean, it tells you and changes nothing.
+- {⌘Z} puts the clip back on the original recording, which stays where it was.
+
+> Tip: clean before tuning, harmonizing or compressing. A compressor brings the background noise up; remove it first and it doesn't.
+
++++ Details
+- It is for steady noise: hiss, hum, a fan, air conditioning. A door slam, a cough or a passing car aren't steady and stay.
+- The hum is looked for at 50 and 60 Hz with its harmonics, and only counts if it is there through the whole take at the same level: a bass note that comes and goes isn't one.
+- Only the chosen clip changes. Other clips of the same recording keep playing the original; clean them too if you want.
+- The clean take is a new file, in the project's **Limpiados** ("Cleaned") folder. The clip's lyrics are kept; if it was tuned, it becomes a new take with no tuned notes (tune after cleaning).
+- Cleaning an already clean clip again turns down the noise it has left.
 +++
 
 ### Fitting audio whose tempo varies

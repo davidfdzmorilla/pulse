@@ -53,6 +53,7 @@ mod en;
 mod guide;
 #[cfg(test)]
 mod offscreen;
+mod clean_take;
 mod harmonize;
 mod harmony;
 mod freeze;

@@ -61,6 +61,7 @@ pub fn show(app: &mut PulseApp, ui: &mut egui::Ui, clip_ref: ClipRef, playhead: 
     let mut slice = false;
     let mut separate = false;
     let mut harmonize = None;
+    let mut clean = None;
     let (mut detect, mut use_tempo) = (false, false);
     let (mut detect_key, mut follow_to) = (false, None);
     let mut lyrics_command = None;
@@ -230,6 +231,21 @@ pub fn show(app: &mut PulseApp, ui: &mut egui::Ui, clip_ref: ClipRef, playhead: 
                 })
                 .response
                 .on_hover_text(tr("Una segunda voz sacada de esta, en una pista de audio nueva bajo ella: sigue los acordes de la canción o la escala del proyecto"));
+            });
+            ui.horizontal(|ui| {
+                label(ui, tr("Limpieza"));
+                ui.add_enabled_ui(app.cleaner.job.is_none(), |ui| {
+                    crate::widgets::menu_button(ui, tr("Limpiar ruido…"), |ui| {
+                        for strength in crate::clean_take::Strength::ALL {
+                            if ui.button(strength.label()).on_hover_text(strength.hint()).clicked() {
+                                clean = Some(strength);
+                                ui.close();
+                            }
+                        }
+                    })
+                    .response
+                    .on_hover_text(tr("Quita el zumbido de la red (50 o 60 Hz) y baja el ruido de fondo de la toma: el clip pasa a sonar un archivo limpio, y la grabación original se conserva"));
+                });
             });
             ui.horizontal(|ui| {
                 label(ui, "Stems");
@@ -528,6 +544,9 @@ pub fn show(app: &mut PulseApp, ui: &mut egui::Ui, clip_ref: ClipRef, playhead: 
     }
     if let Some(voice) = harmonize {
         app.harmonize(clip_ref, voice);
+    }
+    if let Some(strength) = clean {
+        app.clean_take(clip_ref, strength);
     }
     if detect {
         app.detect_tempo(vec![clip_ref], true);

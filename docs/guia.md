@@ -1262,6 +1262,7 @@ Elige el **Warp**:
 - **Trocear → A Drum Pads** y **Separar en stems** (ver [[Trocear y separar stems]]).
 - **Afinación → Editar notas…**: afinar la voz nota a nota (ver abajo).
 - **Armonía → Armonizar…**: una segunda voz sacada de esta (ver abajo).
+- **Limpieza → Limpiar ruido…**: quita el zumbido y baja el ruido de fondo de la toma (ver abajo).
 - **Carril**: envolventes del clip (ver [[Automatización]]).
 
 ### Afinar una voz nota a nota
@@ -1321,6 +1322,35 @@ De una voz cantada saca una segunda voz: las mismas palabras y el mismo ritmo, e
 - La voz conserva su timbre, como al afinarla. Cuanto más lejos va la armonía (la quinta, la sexta), más se nota que es la misma persona.
 - En un clip del Arrangement sigue los acordes que tiene debajo. En uno de Session usa solo la escala.
 - La armonía es un archivo nuevo, en la carpeta **Armonizados** del proyecto. El clip de la voz no cambia.
++++
+
+### Limpiar una toma
+
+Quita el zumbido de la red eléctrica y baja el ruido de fondo de una grabación: el soplido del previo, un ventilador, la habitación.
+
+1. Selecciona el clip y pulsa **Limpieza → Limpiar ruido…**.
+2. Elige cuánto. Tarda unos segundos.
+3. El clip pasa a sonar la toma limpia. Abajo te dice qué ha encontrado: el zumbido (50 o 60 Hz) y cuánto ha bajado el ruido.
+
+| Cuánto | Qué hace |
+|---|---|
+| **Suave** | Baja el ruido 9 dB: apenas se nota que se ha tocado |
+| **Normal** | Baja el ruido 16 dB: para casi todas las tomas |
+| **Fuerte** | Baja el ruido 26 dB: para tomas muy sucias; puede comerse el final de las notas más flojas |
+
+- No hace falta señalarle un silencio: el ruido lo oye en la propia toma.
+- El zumbido se quita entero, con cualquier ajuste. El ruido se baja, no se apaga: una toma con el fondo en silencio total suena cortada.
+- Si la toma ya está limpia, te lo dice y no cambia nada.
+- {⌘Z} devuelve el clip a la grabación original, que sigue en su sitio.
+
+> Consejo: limpia antes de afinar, armonizar o comprimir. Un compresor sube el ruido de fondo; si lo quitas antes, no lo sube.
+
++++ Detalles
+- Es para ruido constante: soplido, zumbido, ventilador, aire acondicionado. Un portazo, una tos o un coche que pasa no son constantes y se quedan.
+- El zumbido se busca a 50 y a 60 Hz con sus armónicos, y solo cuenta si está toda la toma al mismo nivel: una nota de bajo que va y viene no lo es.
+- Solo cambia el clip elegido. Otros clips de la misma grabación siguen sonando la original; límpialos también si quieres.
+- La toma limpia es un archivo nuevo, en la carpeta **Limpiados** del proyecto. La letra del clip se conserva; si estaba afinado, pasa a ser una toma nueva sin afinar notas (afina después de limpiar).
+- Limpiar otra vez un clip ya limpio baja el ruido que le queda.
 +++
 
 ### Ajustar un audio cuyo tempo varía

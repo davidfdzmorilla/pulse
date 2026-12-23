@@ -497,7 +497,7 @@ fn widgets(ctx: &egui::Context) -> Vec<Widget> {
     })
 }
 
-const COMMANDS: [Command; 55] = [
+const COMMANDS: [Command; 57] = [
     Command::New,
     Command::Welcome,
     Command::Open,
@@ -512,6 +512,8 @@ const COMMANDS: [Command; 55] = [
     Command::ImportMidi,
     Command::Export,
     Command::ExportMidi,
+    Command::ExportScore,
+    Command::ExportChordSheet,
     Command::ShowFolder,
     Command::Quit,
     Command::Undo,

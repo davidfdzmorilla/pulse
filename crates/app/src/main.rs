@@ -73,6 +73,7 @@ mod lyrics;
 mod lyrics_ui;
 mod melody;
 mod midi_file;
+mod score;
 mod midi_capture;
 mod bounce;
 mod midi_transform;

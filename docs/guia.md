@@ -1334,9 +1334,9 @@ Quita el zumbido de la red eléctrica y baja el ruido de fondo de una grabación
 
 | Cuánto | Qué hace |
 |---|---|
-| **Suave** | Baja el ruido 9 dB: apenas se nota que se ha tocado |
-| **Normal** | Baja el ruido 16 dB: para casi todas las tomas |
-| **Fuerte** | Baja el ruido 26 dB: para tomas muy sucias; puede comerse el final de las notas más flojas |
+| **Suave** | Baja el ruido hasta 9 dB: apenas se nota que se ha tocado |
+| **Normal** | Baja el ruido hasta 16 dB: para casi todas las tomas |
+| **Fuerte** | Baja el ruido hasta 26 dB: para tomas muy sucias; puede comerse el final de las notas más flojas |
 
 - No hace falta señalarle un silencio: el ruido lo oye en la propia toma.
 - El zumbido se quita entero, con cualquier ajuste. El ruido se baja, no se apaga: una toma con el fondo en silencio total suena cortada.
@@ -1351,6 +1351,8 @@ Quita el zumbido de la red eléctrica y baja el ruido de fondo de una grabación
 - Solo cambia el clip elegido. Otros clips de la misma grabación siguen sonando la original; límpialos también si quieres.
 - La toma limpia es un archivo nuevo, en la carpeta **Limpiados** del proyecto. La letra del clip se conserva; si estaba afinado, pasa a ser una toma nueva sin afinar notas (afina después de limpiar).
 - Limpiar otra vez un clip ya limpio baja el ruido que le queda.
+- El ruido se baja en los huecos: entre frases, antes de empezar, al final. El mensaje dice cuánto ha bajado ahí de verdad; en una toma casi sin huecos es menos que lo pedido.
+- Un sonido sin pausas (un arpegio seguido, un pad, un bucle) no se toca: no hay dónde oír su ruido, y Pulse te lo dice.
 +++
 
 ### Ajustar un audio cuyo tempo varía

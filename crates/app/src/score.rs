@@ -380,6 +380,9 @@ pub fn musicxml(sheet: &Sheet) -> String {
                                 }
                             }
                             let now = written.entry((letter, octave)).or_insert(signature[letter_index(letter)]);
+                            // A note tied from the bar before keeps its accidental
+                            // without it being the new bar's: the next one says it again.
+                            let carried = tone.tied && i == 0;
                             if *now != alter && !stop {
                                 accidental = Some(match alter {
                                     1 => "sharp",
@@ -387,7 +390,9 @@ pub fn musicxml(sheet: &Sheet) -> String {
                                     _ => "natural",
                                 });
                             }
-                            *now = alter;
+                            if !carried {
+                                *now = alter;
+                            }
                         }
                         None => out.push_str(&format!("<rest/><duration>{ticks}</duration>")),
                     }
@@ -822,6 +827,19 @@ mod tests {
         assert_eq!(fifths(Some(Key { tonic: 4, minor: false })), 4);
         assert_eq!(signature(2), [1, 0, 0, 1, 0, 0, 0]);
         assert_eq!(signature(-2), [0, 0, -1, 0, 0, 0, -1]);
+    }
+
+    /// An F sharp tied over the bar line, then another F sharp in the new
+    /// bar: the tie carries the first, the second has to say it again.
+    #[test]
+    fn an_accidental_carried_by_a_tie_is_said_again_after_it() {
+        let project = song(vec![note(3.0, 2.0, 66), note(5.0, 1.0, 66), note(6.0, 1.0, 66)], vec![]);
+        let xml = musicxml(&sheet(&project, "x", Some(0)).unwrap());
+        // One in the first bar, one on the first untied note of the second.
+        assert_eq!(count(&xml, "<accidental>sharp</accidental>"), 2);
+        let second = xml.split("<measure ").nth(2).unwrap();
+        let tied = second.split("</note>").next().unwrap();
+        assert!(tied.contains("<tie type=\"stop\"/>") && !tied.contains("<accidental>"));
     }
 
     #[test]

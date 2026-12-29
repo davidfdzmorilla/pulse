@@ -80,23 +80,27 @@ fn step(scale: &[bool; 12], pitch: i32, steps: i32) -> i32 {
     p
 }
 
-/// Where each of `notes` is taken for `voice`: the note it is sung nearest
-/// to, moved in the scale `scale_at` its start (seconds of the file).
-pub fn voice_edits(notes: &[SungNote], voice: Voice, scale_at: impl Fn(f64) -> [bool; 12]) -> Vec<NoteEdit> {
+/// Where each of `notes` is taken for `voice`: the note it is heard nearest
+/// to, moved in the scale `scale_at` its start (seconds of the file). The
+/// clip plays the file `shift` semitones up (its transposition): the scale
+/// is that of what is heard, and the file is moved by as much.
+pub fn voice_edits(notes: &[SungNote], voice: Voice, shift: f32, scale_at: impl Fn(f64) -> [bool; 12]) -> Vec<NoteEdit> {
     notes
         .iter()
         .filter_map(|n| {
-            let to = step(&scale_at(n.start), n.pitch.round() as i32, voice.steps());
-            (0..=127).contains(&to).then_some(NoteEdit { start: n.start, end: n.end, pitch: n.pitch, target: to as f32, modulation: 1.0 })
+            let to = step(&scale_at(n.start), (n.pitch + shift).round() as i32, voice.steps());
+            let target = to as f32 - shift;
+            ((0..=127).contains(&to) && (0.0..=127.0).contains(&target)).then_some(NoteEdit { start: n.start, end: n.end, pitch: n.pitch, target, modulation: 1.0 })
         })
         .collect()
 }
 
-/// The key `notes` are sung in: the one that fits what sounds longest.
-pub fn sung_key(notes: &[SungNote]) -> Option<Key> {
+/// The key `notes` are heard in, played `shift` semitones up: the one that
+/// fits what sounds longest.
+pub fn sung_key(notes: &[SungNote], shift: f32) -> Option<Key> {
     let mut weights = [0f64; 12];
     for n in notes {
-        weights[(n.pitch.round() as i32).rem_euclid(12) as usize] += (n.end - n.start).max(0.0);
+        weights[((n.pitch + shift).round() as i32).rem_euclid(12) as usize] += (n.end - n.start).max(0.0);
     }
     Key::detect(&weights)
 }
@@ -176,7 +180,7 @@ impl PulseApp {
             self.status = Some(fill(tr("No se oyen notas en «{}»: la armonía es para una voz o un instrumento que toque una nota a la vez"), &[&audio.name]));
             return;
         }
-        let Some(key) = self.project.key.or_else(|| sung_key(&analysis.notes)) else {
+        let Some(key) = self.project.key.or_else(|| sung_key(&analysis.notes, audio.transpose)) else {
             self.status = Some(tr("No se sabe en qué escala canta: elige la escala del proyecto").into());
             return;
         };
@@ -188,7 +192,7 @@ impl PulseApp {
             ClipRef::Arrangement { track, index } => self.project.tracks.get(track).and_then(|t| t.arrangement.get(index)).map(|a| (a.start, a.length)),
             ClipRef::Session { .. } => None,
         };
-        let edits = voice_edits(&analysis.notes, voice, self.harmony_scale(&audio, placed.map(|p| p.0), key));
+        let edits = voice_edits(&analysis.notes, voice, audio.transpose, self.harmony_scale(&audio, placed.map(|p| p.0), key));
         let stem = std::path::Path::new(&audio.sample).file_stem().map_or("voz".into(), |s| s.to_string_lossy().into_owned());
         let dir = self.media_dir(HARMONIES);
         let path = dir.join(format!("{} ({} {:08x}).wav", crate::files::safe_name(&stem), voice.label().to_lowercase(), fingerprint(&edits)));
@@ -262,24 +266,44 @@ mod tests {
     fn a_third_above_stays_in_the_scale() {
         // C D E in C major: E F G above (a major third, then two minor).
         let notes = [sung(0.0, 60.0), sung(0.5, 62.0), sung(1.0, 64.0)];
-        assert_eq!(targets(&voice_edits(&notes, Voice::ThirdUp, |_| C.scale())), [64.0, 65.0, 67.0]);
-        assert_eq!(targets(&voice_edits(&notes, Voice::ThirdDown, |_| C.scale())), [57.0, 59.0, 60.0]);
-        assert_eq!(targets(&voice_edits(&notes, Voice::FifthUp, |_| C.scale())), [67.0, 69.0, 71.0]);
-        assert_eq!(targets(&voice_edits(&notes, Voice::SixthDown, |_| C.scale())), [52.0, 53.0, 55.0]);
+        assert_eq!(targets(&voice_edits(&notes, Voice::ThirdUp, 0.0, |_| C.scale())), [64.0, 65.0, 67.0]);
+        assert_eq!(targets(&voice_edits(&notes, Voice::ThirdDown, 0.0, |_| C.scale())), [57.0, 59.0, 60.0]);
+        assert_eq!(targets(&voice_edits(&notes, Voice::FifthUp, 0.0, |_| C.scale())), [67.0, 69.0, 71.0]);
+        assert_eq!(targets(&voice_edits(&notes, Voice::SixthDown, 0.0, |_| C.scale())), [52.0, 53.0, 55.0]);
+    }
+
+    /// A clip transposed two semitones up plays C D E as D E F#: in D major
+    /// its third above is F# G A, which the file sings as E F G. Taking the
+    /// file's own notes for the song's gave notes out of the scale.
+    #[test]
+    fn a_transposed_clip_is_harmonized_as_it_is_heard() {
+        let d = Key { tonic: 2, minor: false };
+        let notes = [sung(0.0, 60.0), sung(0.5, 62.0), sung(1.0, 64.0)];
+        let edits = voice_edits(&notes, Voice::ThirdUp, 2.0, |_| d.scale());
+        assert_eq!(targets(&edits), [64.0, 65.0, 67.0]);
+        // Every harmony note, as heard, is in the song's scale.
+        for voice in Voice::ALL {
+            for shift in [-5.0f32, -2.0, 1.0, 2.0, 7.0] {
+                for e in voice_edits(&notes, voice, shift, |_| d.scale()) {
+                    assert!(d.scale()[((e.target + shift).round() as i32).rem_euclid(12) as usize], "{voice:?} {shift}: {}", e.target + shift);
+                }
+            }
+        }
     }
 
     #[test]
     fn a_note_sung_out_of_tune_gets_a_harmony_in_tune() {
         // An E 30 cents sharp: its third is a G, in tune, and keeps its wavering.
-        let edits = voice_edits(&[sung(0.0, 64.3)], Voice::ThirdUp, |_| C.scale());
+        let edits = voice_edits(&[sung(0.0, 64.3)], Voice::ThirdUp, 0.0, |_| C.scale());
         assert_eq!((edits[0].pitch, edits[0].target, edits[0].modulation), (64.3, 67.0, 1.0));
     }
 
     #[test]
     fn the_key_of_a_voice_is_the_one_its_notes_fit() {
         let notes: Vec<SungNote> = [57.0, 59.0, 60.0, 62.0, 64.0, 65.0, 67.0, 57.0, 64.0, 57.0].iter().enumerate().map(|(i, &p)| sung(i as f64 * 0.5, p)).collect();
-        assert_eq!(sung_key(&notes), Some(Key { tonic: 9, minor: true }));
-        assert_eq!(sung_key(&[]), None);
+        assert_eq!(sung_key(&notes, 0.0), Some(Key { tonic: 9, minor: true }));
+        assert_eq!(sung_key(&notes, 3.0), Some(Key { tonic: 0, minor: true }));
+        assert_eq!(sung_key(&[], 0.0), None);
     }
 
     fn dir(name: &str) -> PathBuf {

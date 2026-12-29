@@ -1335,9 +1335,9 @@ Removes the mains hum and turns down the background noise of a recording: the pr
 
 | How much | What it does |
 |---|---|
-| **Soft** | Turns the noise down 9 dB: you can hardly tell it was touched |
-| **Normal** | Turns the noise down 16 dB: for nearly every take |
-| **Strong** | Turns the noise down 26 dB: for very noisy takes; it may eat the tails of the quietest notes |
+| **Soft** | Turns the noise down by up to 9 dB: you can hardly tell it was touched |
+| **Normal** | Turns the noise down by up to 16 dB: for nearly every take |
+| **Strong** | Turns the noise down by up to 26 dB: for very noisy takes; it may eat the tails of the quietest notes |
 
 - You don't need to point it at a silence: it hears the noise in the take itself.
 - The hum is removed whole, at any setting. The noise is turned down, not off: a take with a dead silent background sounds chopped.
@@ -1352,6 +1352,8 @@ Removes the mains hum and turns down the background noise of a recording: the pr
 - Only the chosen clip changes. Other clips of the same recording keep playing the original; clean them too if you want.
 - The clean take is a new file, in the project's **Limpiados** ("Cleaned") folder. The clip's lyrics are kept; if it was tuned, it becomes a new take with no tuned notes (tune after cleaning).
 - Cleaning an already clean clip again turns down the noise it has left.
+- The noise goes down in the gaps: between phrases, before the start, at the end. The message says how much it really went down there; in a take with hardly any gaps it is less than asked.
+- A sound without pauses (a running arpeggio, a pad, a loop) is left untouched: there is nowhere to hear its noise, and Pulse tells you.
 +++
 
 ### Fitting audio whose tempo varies

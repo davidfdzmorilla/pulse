@@ -27,6 +27,12 @@ const SIGNAL_FROM: f32 = 6.0;
 const RELEASE: f32 = 0.75;
 /// Noise under this (dBFS) is not worth cleaning.
 const CLEAN_ENOUGH: f32 = -78.0;
+/// A take whose loud parts are not this far (dB) over its quietest has no
+/// pauses to hear its noise in: what is quietest there is still what is played.
+const PAUSES: f32 = 10.0;
+/// A stretch within this much (dB) of the noise's level is noise: how much
+/// those went down is how much the noise did.
+const NOISE_WITHIN: f32 = 6.0;
 /// The mains hums looked for (Hz) and how many harmonics of each.
 const MAINS: [f32; 2] = [50.0, 60.0];
 const HARMONICS: usize = 16;
@@ -42,8 +48,12 @@ pub struct Report {
     pub hum: Option<f32>,
     /// The level of the noise found (dBFS), after the hum.
     pub noise_db: f32,
-    /// How much the noise was turned down (dB, 0 if it was clean enough).
+    /// How much the noise went down where it was all there was (dB, measured;
+    /// 0 if it was left alone).
     pub reduced_db: f32,
+    /// The take sounds all the time: its noise can't be told from it, and it
+    /// was left alone.
+    pub steady: bool,
 }
 
 impl Report {
@@ -211,13 +221,22 @@ pub fn clean(channels: &[&[f32]], rate: f32, reduce_db: f32) -> (Vec<Vec<f32>>, 
         mono = mix(&out);
     }
     let size = frame(rate);
-    let mut report = Report { hum: found.map(|f| f.0), noise_db: f32::NEG_INFINITY, reduced_db: 0.0 };
+    let mut report = Report { hum: found.map(|f| f.0), noise_db: f32::NEG_INFINITY, reduced_db: 0.0, steady: false };
     let Some((profile, noise_db)) = noise(&mono, size) else { return (out, report) };
     report.noise_db = noise_db;
     if noise_db < CLEAN_ENOUGH || reduce_db <= 0.0 {
         return (out, report);
     }
-    report.reduced_db = reduce_db;
+    // The power of each stretch of the take, as it came.
+    let power = |signal: &[f32]| -> Vec<f32> { signal.chunks_exact(size).map(|c| c.iter().map(|s| s * s).sum::<f32>() / size as f32).collect() };
+    let before = power(&mono);
+    let mut sorted: Vec<f32> = before.iter().copied().filter(|p| *p > SILENCE * SILENCE).collect();
+    sorted.sort_by(f32::total_cmp);
+    let loud = sorted.get(sorted.len() * 9 / 10).map_or(f32::NEG_INFINITY, |p| db(p.sqrt()));
+    if loud - noise_db < PAUSES {
+        report.steady = true;
+        return (out, report);
+    }
     let floor = 10f32.powf(-reduce_db / 20.0);
     let (hop, bins) = (size / 4, size / 2 + 1);
     let window: Vec<f32> = hann(size).iter().map(|w| w.sqrt()).collect();
@@ -274,8 +293,24 @@ pub fn clean(channels: &[&[f32]], rate: f32, reduce_db: f32) -> (Vec<Vec<f32>>, 
         }
         now = next;
     }
+    let dry = out.clone();
     for (o, c) in out.iter_mut().zip(&cleaned) {
         o[..len].copy_from_slice(&c[size..size + len]);
+    }
+    // How much the stretches that were noise went down.
+    let limit = 10f32.powf((noise_db + NOISE_WITHIN) / 10.0);
+    let (mut was, mut is) = (0f32, 0f32);
+    for (a, b) in before.iter().zip(power(&mix(&out))) {
+        if *a > SILENCE * SILENCE && *a <= limit {
+            was += a;
+            is += b;
+        }
+    }
+    report.reduced_db = if was > 0.0 { (db(was.sqrt()) - db(is.sqrt())).max(0.0) } else { 0.0 };
+    // Under a decibel nobody hears: the take is left as it was.
+    if report.reduced_db < 1.0 {
+        report.reduced_db = 0.0;
+        return (dry, report);
     }
     (out, report)
 }
@@ -337,7 +372,7 @@ mod tests {
         let (out, report) = clean(&[&noisy, &noisy], SR, 18.0);
         assert_eq!(out[0].len(), noisy.len());
         assert!((report.noise_db - db(0.004)).abs() < 2.5, "{report:?}");
-        assert_eq!((report.hum, report.reduced_db), (None, 18.0));
+        assert!(report.hum.is_none() && report.reduced_db > 15.0 && report.reduced_db <= 18.5, "{report:?}");
         // In the pauses: nearly the 18 dB asked.
         let down = db(rms(&noisy[at(0.1)..at(0.6)])) - db(rms(&out[0][at(0.1)..at(0.6)]));
         assert!(down > 15.0 && down < 18.5, "{down}");
@@ -349,6 +384,35 @@ mod tests {
             assert!(level.abs() < 0.3, "{level}");
             let error = |x: &[f32]| rms(&x[a..b].iter().zip(&voice[a..b]).map(|(x, v)| x - v).collect::<Vec<f32>>());
             assert!(error(&out[0]) < error(&noisy) * 0.8, "{} {}", error(&out[0]), error(&noisy));
+        }
+    }
+
+    /// A sound with no pauses (an arpeggio, a drone): its quietest is still
+    /// what is played, and taking that for noise turned the music down.
+    #[test]
+    fn a_sound_without_pauses_is_left_alone() {
+        let mut arp = vec![0f32; at(4.0)];
+        for step in 0..32 {
+            let from = step as f32 * 0.125;
+            sing(&mut arp, [110.0, 165.0, 220.0, 165.0][step % 4], from, from + 0.125);
+        }
+        let noisy: Vec<f32> = arp.iter().zip(hiss(arp.len(), 0.004, 3)).map(|(v, n)| v + n).collect();
+        for reduce in [9.0, 26.0] {
+            let (out, report) = clean(&[&noisy, &noisy], SR, reduce);
+            assert!(report.steady && !report.changed(), "{report:?}");
+            assert_eq!(out[0], noisy);
+        }
+    }
+
+    /// What it says the noise went down is what it did, not what was asked.
+    #[test]
+    fn the_reduction_reported_is_the_one_measured() {
+        let (_, noisy) = take(0.004);
+        for reduce in [9.0f32, 16.0, 26.0] {
+            let (out, report) = clean(&[&noisy], SR, reduce);
+            let down = db(rms(&noisy[at(0.1)..at(0.6)])) - db(rms(&out[0][at(0.1)..at(0.6)]));
+            assert!((report.reduced_db - down).abs() < 1.5, "{reduce}: {report:?} {down}");
+            assert!(report.reduced_db <= reduce + 0.5 && report.reduced_db > reduce * 0.75, "{reduce}: {report:?}");
         }
     }
 

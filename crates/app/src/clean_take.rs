@@ -43,9 +43,9 @@ impl Strength {
 
     pub fn hint(self) -> &'static str {
         match self {
-            Strength::Light => tr("Baja el ruido 9 dB: apenas se nota que se ha tocado"),
-            Strength::Normal => tr("Baja el ruido 16 dB: para casi todas las tomas"),
-            Strength::Strong => tr("Baja el ruido 26 dB: para tomas muy sucias; puede comerse el final de las notas más flojas"),
+            Strength::Light => tr("Baja el ruido hasta 9 dB: apenas se nota que se ha tocado"),
+            Strength::Normal => tr("Baja el ruido hasta 16 dB: para casi todas las tomas"),
+            Strength::Strong => tr("Baja el ruido hasta 26 dB: para tomas muy sucias; puede comerse el final de las notas más flojas"),
         }
     }
 }
@@ -105,6 +105,10 @@ impl PulseApp {
         ctx.request_repaint_after(std::time::Duration::from_millis(100));
         let Some((cleaned, report)) = job.result.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
         let job = self.cleaner.job.take().expect("checked above");
+        if report.steady && report.hum.is_none() {
+            self.status = Some(fill(tr("«{}» suena sin pausas: no se distingue su ruido de fondo, y se queda como está"), &[&job.name]));
+            return;
+        }
         if !report.changed() {
             self.status = Some(fill(tr("«{}» ya está limpia: no se oye ruido de fondo ni zumbido que quitar"), &[&job.name]));
             return;
@@ -245,7 +249,8 @@ mod tests {
         assert!(down > 12.0, "{down}");
         let note = level(&mut app, &source, 1.2, 2.8) - level(&mut app, &file, 1.2, 2.8);
         assert!(note.abs() < 0.3, "{note}");
-        assert!(app.status.as_deref().is_some_and(|s| s.contains("16 dB")), "{:?}", app.status);
+        // It says what the noise went down, measured: near the 16 dB asked.
+        assert!(app.status.as_deref().is_some_and(|s| ["14 dB", "15 dB", "16 dB"].iter().any(|d| s.contains(d))), "{:?}", app.status);
         // On the disk once written, and the take as recorded still there.
         app.finish_tuning_writes();
         assert!(std::path::Path::new(&file).exists() && std::path::Path::new(&source).exists());

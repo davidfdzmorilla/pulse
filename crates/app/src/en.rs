@@ -48,6 +48,7 @@ pub const EN: &[(&str, &str)] = &[
     ("No se pudo guardar la partitura: {}", "Couldn't save the score: {}"),
     ("La canción no tiene acordes: ponlos en la pista de acordes", "The song has no chords: put them on the chord track"),
     ("Hoja de acordes guardada en «{}»", "Chord sheet saved to “{}”"),
+    ("{}. Lleva la letra de «{}»", "{}. It carries the lyrics of “{}”"),
     ("No se pudo guardar la hoja de acordes: {}", "Couldn't save the chord sheet: {}"),
     ("Asistente de mezcla y master…", "Mix and Master Assistant…"),
     ("Mostrar la carpeta de Pulse", "Show Pulse Folder"),

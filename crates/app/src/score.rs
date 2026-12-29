@@ -1,7 +1,8 @@
 //! A lead sheet of the song. Its chords, sections and the melody of one MIDI
 //! track go to a MusicXML file, which notation programs open; its chords bar
 //! by bar go to a PDF to print. The melody is written as one voice, to the
-//! nearest sixteenth.
+//! nearest sixteenth. The words read from a voice go with both: under the
+//! notes they are sung on, and under the bars of the chords.
 
 use crate::app::PulseApp;
 use crate::chord_track::SongChord;
@@ -40,6 +41,8 @@ pub struct Bar {
     /// Where the chord changes, in ticks; None is no chord.
     pub chords: Vec<(u32, Option<Chord>)>,
     pub tones: Vec<Tone>,
+    /// The words sung from each tick: on a note's start if one is near.
+    pub words: Vec<(u32, String)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -49,6 +52,8 @@ pub struct Sheet {
     pub key: Option<Key>,
     /// The name of the track the melody is from.
     pub melody: Option<String>,
+    /// The name of the track the words are from.
+    pub lyrics: Option<String>,
     pub bars: Vec<Bar>,
 }
 
@@ -89,10 +94,38 @@ fn changes(chords: &[SongChord], end: f64) -> Vec<(f64, Option<Chord>)> {
     out
 }
 
-/// The sheet of `project`: its chords and sections, and the melody of track
-/// `melody` if it is a MIDI track with notes on the Arrangement. None if the
-/// song has neither chords nor melody.
-pub fn sheet(project: &Project, title: &str, melody: Option<usize>) -> Option<Sheet> {
+/// The words sung on track `t`'s Arrangement, each with the beat of the song
+/// it starts on.
+fn sung_words(project: &Project, t: usize) -> Vec<(f64, String)> {
+    let Some(track) = project.tracks.get(t) else { return Vec::new() };
+    let tempo = project.tempo.max(1.0);
+    let mut out = Vec::new();
+    for placed in &track.arrangement {
+        let Clip::Audio(audio) = &placed.clip else { continue };
+        let Some(lyrics) = project.lyrics.iter().find(|l| l.sample == audio.sample).filter(|_| !audio.muted) else { continue };
+        for word in lyrics.lines.iter().flat_map(|l| &l.words) {
+            let beat = audio.beats_until(word.start, tempo);
+            let text = word.text.trim();
+            if beat > -EPS && beat < audio.length.min(placed.length) - EPS && !text.is_empty() {
+                out.push((placed.start + beat.max(0.0), text.to_string()));
+            }
+        }
+    }
+    out.sort_by(|a, b| a.0.total_cmp(&b.0));
+    out
+}
+
+/// The track the sheet takes its words from: `preferred` if it has lyrics on
+/// the Arrangement, the first that has them if not.
+pub fn lyric_track(project: &Project, preferred: Option<usize>) -> Option<usize> {
+    let sings = |t: &usize| !sung_words(project, *t).is_empty();
+    preferred.filter(sings).or_else(|| (0..project.tracks.len()).find(sings))
+}
+
+/// The sheet of `project`: its chords and sections, the melody of track
+/// `melody` if it is a MIDI track with notes on the Arrangement, and the
+/// words sung on track `lyrics`. None if the song has neither chords nor melody.
+pub fn sheet(project: &Project, title: &str, melody: Option<usize>, lyrics: Option<usize>) -> Option<Sheet> {
     let meter = &project.meter;
     let voice = melody.and_then(|t| project.tracks.get(t)).filter(|t| !t.is_audio() && !t.is_group() && !t.is_drums());
     let line = voice.map(|t| single_line(&crate::midi_file::arranged_notes(t))).unwrap_or_default();
@@ -101,6 +134,23 @@ pub fn sheet(project: &Project, title: &str, melody: Option<usize>) -> Option<Sh
     if end <= EPS {
         return None;
     }
+    // Each word on the note that starts within an eighth of it, or on the one
+    // sounding; where it is said if there is neither. Words on one note join.
+    let mut words: Vec<(i64, String)> = Vec::new();
+    for (beat, text) in lyrics.map(|t| sung_words(project, t)).unwrap_or_default() {
+        let said = (beat * TICKS).round() as i64;
+        let near = line.iter().map(|n| n.0).min_by_key(|s| (s - said).abs()).filter(|s| (s - said).abs() <= 4);
+        let at = near.or_else(|| line.iter().find(|n| n.0 <= said && said < n.1).map(|n| n.0)).unwrap_or(said);
+        match words.iter_mut().find(|w| w.0 == at) {
+            Some(word) => {
+                word.1.push(' ');
+                word.1.push_str(&text);
+            }
+            None => words.push((at, text)),
+        }
+    }
+    words.sort_by_key(|w| w.0);
+    let end = end.max(words.last().map_or(0.0, |w| (w.0 + 1) as f64 / TICKS));
     let count = (meter.bar_at(end - EPS).0 + 1).clamp(1, MAX_BARS);
     let changes = changes(&project.chords, end);
     let mut bars = Vec::with_capacity(count as usize);
@@ -128,9 +178,11 @@ pub fn sheet(project: &Project, title: &str, melody: Option<usize>) -> Option<Sh
             .collect();
         let names: Vec<&str> = project.markers.iter().filter(|m| meter.bar_at(m.beat.max(0.0) + EPS).0 == b).map(|m| m.name.trim()).filter(|n| !n.is_empty()).collect();
         let section = (!names.is_empty()).then(|| names.join(" / "));
-        bars.push(Bar { sig, ticks: ticks as u32, section, chords, tones });
+        let words = words.iter().filter(|w| w.0 >= from && w.0 < to).map(|w| ((w.0 - from) as u32, w.1.clone())).collect();
+        bars.push(Bar { sig, ticks: ticks as u32, section, chords, tones, words });
     }
-    Some(Sheet { title: title.to_string(), tempo: project.tempo, key: project.key, melody: voice.filter(|_| !line.is_empty()).map(|t| t.name.clone()), bars })
+    let singer = lyrics.and_then(|t| project.tracks.get(t)).filter(|_| !words.is_empty()).map(|t| t.name.clone());
+    Some(Sheet { title: title.to_string(), tempo: project.tempo, key: project.key, melody: voice.filter(|_| !line.is_empty()).map(|t| t.name.clone()), lyrics: singer, bars })
 }
 
 // ----- Writing music -------------------------------------------------------------------
@@ -331,9 +383,18 @@ pub fn musicxml(sheet: &Sheet) -> String {
         if let Some(section) = &bar.section {
             out.push_str(&format!("      <direction placement=\"above\"><direction-type><rehearsal>{}</rehearsal></direction-type></direction>\n", escape(section)));
         }
+        // A word goes under the note that starts with it; without one, under the staff.
+        let sung = |at: u32| bar.tones.iter().any(|t| t.at == at && !t.tied);
         let chords_in = |out: &mut String, from: u32, to: u32| {
             for &(at, chord) in bar.chords.iter().filter(|c| c.0 >= from && c.0 < to) {
                 harmony(out, chord, sheet.key, at - from);
+            }
+            for (at, text) in bar.words.iter().filter(|w| w.0 >= from && w.0 < to && !sung(w.0)) {
+                out.push_str(&format!("      <direction placement=\"below\"><direction-type><words>{}</words></direction-type>", escape(text)));
+                if *at > from {
+                    out.push_str(&format!("<offset>{}</offset>", at - from));
+                }
+                out.push_str("</direction>\n");
             }
         };
         if bar.tones.is_empty() {
@@ -406,6 +467,9 @@ pub fn musicxml(sheet: &Sheet) -> String {
                     if !notations.is_empty() {
                         out.push_str(&format!("<notations>{notations}</notations>"));
                     }
+                    if let Some((_, text)) = bar.words.iter().find(|w| i == 0 && w.0 == p && tone.is_some_and(|t| !t.tied)) {
+                        out.push_str(&format!("<lyric number=\"1\"><syllabic>single</syllabic><text>{}</text></lyric>", escape(text)));
+                    }
                     out.push_str("</note>\n");
                 }
             }
@@ -427,6 +491,9 @@ const MARGIN: f32 = 48.0;
 /// Bars on a line.
 const PER_LINE: usize = 4;
 const LINE_HEIGHT: f32 = 30.0;
+/// The words under the bars: their size and the height of a row of them.
+const WORDS: f32 = 8.0;
+const WORDS_ROW: f32 = 10.0;
 
 /// Text as a PDF string in WinAnsi: what it cannot write becomes «?».
 fn pdf_text(text: &str) -> String {
@@ -491,14 +558,34 @@ impl Pen {
     }
 }
 
+/// `text` in rows no wider than `room` at `size`, `most` at most: what does
+/// not fit ends in «…».
+fn rows(text: &str, size: f32, room: f32, most: usize) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for word in text.split_whitespace() {
+        let fits = out.last().is_some_and(|row| width(row, size, false) + width(" ", size, false) + width(word, size, false) <= room);
+        if fits {
+            let row = out.last_mut().unwrap();
+            row.push(' ');
+            row.push_str(word);
+        } else if out.len() == most {
+            out[most - 1].push('…');
+            return out;
+        } else {
+            out.push(word.to_string());
+        }
+    }
+    out
+}
+
 /// What a chord is called on paper, as the interface names it.
 fn chord_label(chord: Option<Chord>, key: Option<Key>) -> String {
     chord.map_or("N.C.".to_string(), |c| music(&c.name_in(key)))
 }
 
 /// The sheet's chords bar by bar, four bars a line, as a PDF: its sections
-/// start a line and are named over it, and a bar that keeps the chord of the
-/// one before says so with «%».
+/// start a line and are named over it, a bar that keeps the chord of the
+/// one before says so with «%», and the words sung in a bar go under it.
 pub fn chord_pdf(sheet: &Sheet) -> Vec<u8> {
     let mut pen = Pen { pages: vec![String::new()] };
     let mut y = PAGE.1 - MARGIN - 20.0;
@@ -527,7 +614,16 @@ pub fn chord_pdf(sheet: &Sheet) -> Vec<u8> {
     let mut sounding = false;
     for line in lines {
         let section = sheet.bars[line[0]].section.clone();
-        let needs = LINE_HEIGHT + 22.0 + if section.is_some() { 16.0 } else { 0.0 };
+        let sung: Vec<Vec<String>> = line
+            .iter()
+            .map(|&b| {
+                let text = sheet.bars[b].words.iter().map(|w| w.1.as_str()).collect::<Vec<_>>().join(" ");
+                rows(&text, WORDS, bar_width - 8.0, 3)
+            })
+            .collect();
+        let most = sung.iter().map(Vec::len).max().unwrap_or(0);
+        let under = if most > 0 { most as f32 * WORDS_ROW + 4.0 } else { 0.0 };
+        let needs = LINE_HEIGHT + 22.0 + under + if section.is_some() { 16.0 } else { 0.0 };
         if y - needs < MARGIN {
             pen.pages.push(String::new());
             y = PAGE.1 - MARGIN;
@@ -587,6 +683,12 @@ pub fn chord_pdf(sheet: &Sheet) -> Vec<u8> {
         if last {
             pen.line(right - 3.5, y, y + LINE_HEIGHT, 0.8);
         }
+        for (i, rows) in sung.iter().enumerate() {
+            for (r, row) in rows.iter().enumerate() {
+                pen.text(false, WORDS, 0.2, MARGIN + i as f32 * bar_width + 4.0, y - (r + 1) as f32 * WORDS_ROW, row);
+            }
+        }
+        y -= under;
     }
     let count = pen.pages.len();
     if count > 1 {
@@ -637,26 +739,47 @@ impl PulseApp {
         (!track.is_audio() && !track.is_group() && !track.is_drums() && plays).then_some(t)
     }
 
-    /// Writes the song's score (the selected track's melody, the chords and
-    /// the sections) to `path` as MusicXML.
+    /// The track the sheet takes its words from: the selected one if it has
+    /// lyrics on the Arrangement, the first that has them if not.
+    fn words_track(&self) -> Option<usize> {
+        let selected = match self.selected_target {
+            engine::Target::Track(t) => Some(t),
+            _ => None,
+        };
+        lyric_track(&self.project, selected)
+    }
+
+    /// `status`, saying whose words the sheet carries if it has some.
+    fn with_words(status: String, sheet: &Sheet) -> String {
+        match &sheet.lyrics {
+            Some(track) => fill(tr("{}. Lleva la letra de «{}»"), &[&status, track]),
+            None => status,
+        }
+    }
+
+    /// Writes the song's score (the selected track's melody, the chords, the
+    /// sections and the words) to `path` as MusicXML.
     pub fn write_score(&mut self, path: &Path) {
-        let Some(sheet) = sheet(&self.project, &self.file_name(), self.melody_track()) else {
+        let Some(sheet) = sheet(&self.project, &self.file_name(), self.melody_track(), self.words_track()) else {
             self.status = Some(tr("No hay acordes ni melodía que escribir: pon acordes en la pista de acordes o selecciona una pista MIDI con notas en el Arrangement").into());
             return;
         };
         let file = path.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
         self.status = Some(match crate::store::write_atomic(path, musicxml(&sheet).as_bytes()) {
-            Ok(()) => match &sheet.melody {
-                Some(track) => fill(tr("Partitura guardada en «{}», con la melodía de «{}»"), &[&file, track]),
-                None => fill(tr("Partitura guardada en «{}», solo con los acordes: selecciona una pista MIDI para llevar su melodía"), &[&file]),
-            },
+            Ok(()) => Self::with_words(
+                match &sheet.melody {
+                    Some(track) => fill(tr("Partitura guardada en «{}», con la melodía de «{}»"), &[&file, track]),
+                    None => fill(tr("Partitura guardada en «{}», solo con los acordes: selecciona una pista MIDI para llevar su melodía"), &[&file]),
+                },
+                &sheet,
+            ),
             Err(e) => fill(tr("No se pudo guardar la partitura: {}"), &[&e]),
         });
     }
 
     /// Asks where, and writes the score there.
     pub fn export_score(&mut self) {
-        if sheet(&self.project, "", self.melody_track()).is_none() {
+        if sheet(&self.project, "", self.melody_track(), None).is_none() {
             self.status = Some(tr("No hay acordes ni melodía que escribir: pon acordes en la pista de acordes o selecciona una pista MIDI con notas en el Arrangement").into());
             return;
         }
@@ -667,13 +790,13 @@ impl PulseApp {
 
     /// Writes the song's chords, bar by bar, to `path` as a PDF.
     pub fn write_chord_sheet(&mut self, path: &Path) {
-        let Some(sheet) = sheet(&self.project, &self.file_name(), None).filter(|_| !self.project.chords.is_empty()) else {
+        let Some(sheet) = sheet(&self.project, &self.file_name(), None, self.words_track()).filter(|_| !self.project.chords.is_empty()) else {
             self.status = Some(tr("La canción no tiene acordes: ponlos en la pista de acordes").into());
             return;
         };
         let file = path.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
         self.status = Some(match crate::store::write_atomic(path, &chord_pdf(&sheet)) {
-            Ok(()) => fill(tr("Hoja de acordes guardada en «{}»"), &[&file]),
+            Ok(()) => Self::with_words(fill(tr("Hoja de acordes guardada en «{}»"), &[&file]), &sheet),
             Err(e) => fill(tr("No se pudo guardar la hoja de acordes: {}"), &[&e]),
         });
     }
@@ -726,13 +849,13 @@ mod tests {
 
     #[test]
     fn a_song_with_nothing_has_no_sheet() {
-        assert!(sheet(&song(vec![], vec![]), "x", Some(0)).is_none());
+        assert!(sheet(&song(vec![], vec![]), "x", Some(0), None).is_none());
     }
 
     #[test]
     fn chords_fall_on_their_bars_and_a_gap_is_no_chord() {
         let project = song(vec![], vec![chord(0.0, 4.0, 0, Quality::Major), chord(4.0, 2.0, 9, Quality::Minor), chord(6.0, 2.0, 5, Quality::Major), chord(12.0, 4.0, 7, Quality::Seventh)]);
-        let sheet = sheet(&project, "Canción", None).unwrap();
+        let sheet = sheet(&project, "Canción", None, None).unwrap();
         assert_eq!(sheet.bars.len(), 4);
         assert_eq!(sheet.bars[0].chords, vec![(0, Some(Chord::new(0, Quality::Major)))]);
         assert_eq!(sheet.bars[1].chords, vec![(0, Some(Chord::new(9, Quality::Minor))), (16, Some(Chord::new(5, Quality::Major)))]);
@@ -745,7 +868,7 @@ mod tests {
     #[test]
     fn the_same_chord_twice_in_a_row_is_written_once() {
         let project = song(vec![], vec![chord(0.0, 4.0, 0, Quality::Major), chord(4.0, 4.0, 0, Quality::Major)]);
-        let sheet = sheet(&project, "x", None).unwrap();
+        let sheet = sheet(&project, "x", None, None).unwrap();
         assert!(sheet.bars[1].chords.is_empty());
     }
 
@@ -754,7 +877,7 @@ mod tests {
         // A chord of two notes, the top one late by a hair, then a note that
         // starts before the first ends.
         let project = song(vec![note(0.0, 2.0, 60), note(0.02, 2.0, 67), note(1.0, 1.0, 69)], vec![]);
-        let sheet = sheet(&project, "x", Some(0)).unwrap();
+        let sheet = sheet(&project, "x", Some(0), None).unwrap();
         assert_eq!(sheet.melody.as_deref(), Some("Voz"));
         let tones = &sheet.bars[0].tones;
         assert_eq!(tones.len(), 2);
@@ -765,7 +888,7 @@ mod tests {
     #[test]
     fn a_note_across_the_bar_line_is_tied() {
         let project = song(vec![note(3.0, 2.0, 64)], vec![]);
-        let sheet = sheet(&project, "x", Some(0)).unwrap();
+        let sheet = sheet(&project, "x", Some(0), None).unwrap();
         assert_eq!(sheet.bars.len(), 2);
         assert_eq!(sheet.bars[0].tones, vec![Tone { at: 24, len: 8, pitch: 64, tied: false, ties: true }]);
         assert_eq!(sheet.bars[1].tones, vec![Tone { at: 0, len: 8, pitch: 64, tied: true, ties: false }]);
@@ -778,7 +901,7 @@ mod tests {
     fn drums_and_audio_give_no_melody() {
         let mut project = song(vec![note(0.0, 1.0, 36)], vec![chord(0.0, 4.0, 0, Quality::Major)]);
         project.tracks[0].instrument = InstrumentKind::DrumMachine(Default::default());
-        let sheet = sheet(&project, "x", Some(0)).unwrap();
+        let sheet = sheet(&project, "x", Some(0), None).unwrap();
         assert!(sheet.melody.is_none());
         assert!(sheet.bars[0].tones.is_empty());
     }
@@ -790,7 +913,7 @@ mod tests {
         let mut project = song(notes, vec![chord(0.0, 16.0, 0, Quality::Major)]);
         for sig in [TimeSig::COMMON, TimeSig { beats: 3, unit: 4 }, TimeSig { beats: 6, unit: 8 }, TimeSig { beats: 7, unit: 8 }] {
             project.meter = engine::meter::Meter::new(sig);
-            let sheet = sheet(&project, "x", Some(0)).unwrap();
+            let sheet = sheet(&project, "x", Some(0), None).unwrap();
             let xml = musicxml(&sheet);
             for (b, measure) in xml.split("<measure ").skip(1).enumerate() {
                 let total: u32 = measure.split("<duration>").skip(1).map(|d| d.split('<').next().unwrap().parse::<u32>().unwrap()).sum();
@@ -815,7 +938,7 @@ mod tests {
         // E flat major: three flats; its B flat needs no accidental, a B natural does.
         let mut project = song(vec![note(0.0, 1.0, 70), note(1.0, 1.0, 71), note(2.0, 1.0, 71), note(3.0, 1.0, 70)], vec![chord(0.0, 4.0, 3, Quality::Major), chord(4.0, 4.0, 10, Quality::Seventh)]);
         project.key = Some(Key { tonic: 3, minor: false });
-        let xml = musicxml(&sheet(&project, "x", Some(0)).unwrap());
+        let xml = musicxml(&sheet(&project, "x", Some(0), None).unwrap());
         assert!(xml.contains("<fifths>-3</fifths><mode>major</mode>"));
         assert!(xml.contains("<root><root-step>E</root-step><root-alter>-1</root-alter></root><kind text=\"\">major</kind>"));
         assert!(xml.contains("<root><root-step>B</root-step><root-alter>-1</root-alter></root><kind text=\"7\">dominant</kind>"));
@@ -834,7 +957,7 @@ mod tests {
     #[test]
     fn an_accidental_carried_by_a_tie_is_said_again_after_it() {
         let project = song(vec![note(3.0, 2.0, 66), note(5.0, 1.0, 66), note(6.0, 1.0, 66)], vec![]);
-        let xml = musicxml(&sheet(&project, "x", Some(0)).unwrap());
+        let xml = musicxml(&sheet(&project, "x", Some(0), None).unwrap());
         // One in the first bar, one on the first untied note of the second.
         assert_eq!(count(&xml, "<accidental>sharp</accidental>"), 2);
         let second = xml.split("<measure ").nth(2).unwrap();
@@ -848,7 +971,7 @@ mod tests {
         project.tempo = 96.0;
         project.meter = project.meter.with_change(1, TimeSig { beats: 3, unit: 4 });
         project.markers = vec![SongMarker { beat: 4.0, name: "Estribillo & más".into() }];
-        let sheet = sheet(&project, "Mi <canción>", None).unwrap();
+        let sheet = sheet(&project, "Mi <canción>", None, None).unwrap();
         assert_eq!(sheet.bars[1].section.as_deref(), Some("Estribillo & más"));
         assert_eq!(sheet.bars[1].ticks, 24);
         let xml = musicxml(&sheet);
@@ -863,7 +986,7 @@ mod tests {
     #[test]
     fn a_chord_inside_a_long_note_is_placed_by_its_offset() {
         let project = song(vec![note(0.0, 4.0, 60)], vec![chord(0.0, 2.0, 0, Quality::Major), chord(2.0, 2.0, 5, Quality::Major)]);
-        let xml = musicxml(&sheet(&project, "x", Some(0)).unwrap());
+        let xml = musicxml(&sheet(&project, "x", Some(0), None).unwrap());
         assert!(xml.contains("<kind text=\"\">major</kind><offset>16</offset></harmony>"));
     }
 
@@ -875,7 +998,7 @@ mod tests {
         }
         let mut project = song(vec![], chords);
         project.markers = vec![SongMarker { beat: 0.0, name: "Intro".into() }, SongMarker { beat: 32.0, name: "Canción (final)".into() }];
-        let bytes = chord_pdf(&sheet(&project, "Prueba", None).unwrap());
+        let bytes = chord_pdf(&sheet(&project, "Prueba", None, None).unwrap());
         let text = String::from_utf8(bytes).unwrap();
         assert!(text.starts_with("%PDF-1.4"));
         assert!(text.trim_end().ends_with("%%EOF"));
@@ -898,8 +1021,116 @@ mod tests {
     #[test]
     fn a_bar_that_keeps_its_chord_says_so() {
         let project = song(vec![], vec![chord(0.0, 8.0, 0, Quality::Major)]);
-        let text = String::from_utf8(chord_pdf(&sheet(&project, "x", None).unwrap())).unwrap();
+        let text = String::from_utf8(chord_pdf(&sheet(&project, "x", None, None).unwrap())).unwrap();
         assert_eq!(count(&text, "(%) Tj"), 1);
+    }
+
+    /// Adds an audio track whose clip, at beat `start` of a song at 120 BPM,
+    /// sings `words` (each with the second of the file it is said at).
+    fn sing(project: &mut Project, start: f64, words: &[(f64, &str)]) -> usize {
+        use crate::lyrics::{LyricLine, LyricWord, Lyrics};
+        project.tempo = 120.0;
+        let sample = format!("/x/voz{}.wav", project.tracks.len());
+        let audio = engine::model::AudioClip { aligned: true, clean: true, hard_start: false, seamless: false, hard_laps: false, fades: Default::default(), name: "Toma".into(), color: [1, 2, 3], sample: sample.clone(), length: 16.0, offset: 0.0, warp: engine::model::WarpMode::Off, original_bpm: 120.0, warp_markers: Vec::new(), takes: Vec::new(), key: None, gain_db: 0.0, transpose: 0.0, envelopes: Vec::new(), muted: false };
+        let mut track = Track::new_audio("Cantante", [1, 2, 3]);
+        track.arrangement.push(ArrangementClip { start, length: 16.0, clip: Clip::Audio(audio) });
+        project.tracks.push(track);
+        let said = words.iter().map(|&(at, text)| LyricWord { start: at, end: at + 0.2, text: text.into() }).collect();
+        project.lyrics.push(Lyrics { sample, language: String::new(), lines: vec![LyricLine { start: words[0].0, end: words[words.len() - 1].0 + 0.2, words: said }] });
+        project.tracks.len() - 1
+    }
+
+    #[test]
+    fn the_words_go_under_the_notes_they_are_sung_on() {
+        let mut project = song(vec![note(0.0, 1.0, 60), note(1.0, 1.0, 62), note(2.0, 1.0, 64), note(4.0, 4.0, 65)], vec![]);
+        // Just after the first note; two around the second; one well into the
+        // long note; one after the melody has ended.
+        let singer = sing(&mut project, 0.0, &[(0.02, "hola"), (0.55, "mi"), (0.7, "amor"), (3.0, "ya"), (5.0, "fin")]);
+        let sheet = sheet(&project, "x", Some(0), Some(singer)).unwrap();
+        assert_eq!(sheet.lyrics.as_deref(), Some("Cantante"));
+        assert_eq!(sheet.bars.len(), 3);
+        assert_eq!(sheet.bars[0].words, vec![(0, "hola".to_string()), (8, "mi amor".to_string())]);
+        assert_eq!(sheet.bars[1].words, vec![(0, "ya".to_string())]);
+        assert_eq!(sheet.bars[2].words, vec![(16, "fin".to_string())]);
+        let xml = musicxml(&sheet);
+        assert_eq!(count(&xml, "<lyric number=\"1\">"), 3);
+        assert!(xml.contains("<text>mi amor</text>"));
+        // No note there: under the staff, where it is said.
+        assert!(xml.contains("<words>fin</words></direction-type><offset>16</offset></direction>"), "{xml}");
+    }
+
+    #[test]
+    fn without_a_melody_the_words_go_under_the_bars() {
+        let mut project = song(vec![], vec![chord(0.0, 16.0, 0, Quality::Major)]);
+        let singer = sing(&mut project, 4.0, &[(0.0, "uno <dos>"), (2.5, "canción")]);
+        assert_eq!(lyric_track(&project, None), Some(singer));
+        // The MIDI track sings nothing: the first that does is taken.
+        assert_eq!(lyric_track(&project, Some(0)), Some(singer));
+        let other = sing(&mut project, 0.0, &[(1.0, "otra")]);
+        assert_eq!(lyric_track(&project, Some(other)), Some(other));
+        let sheet = sheet(&project, "x", None, Some(singer)).unwrap();
+        assert_eq!(sheet.bars[1].words, vec![(0, "uno <dos>".to_string())]);
+        assert_eq!(sheet.bars[2].words, vec![(8, "canción".to_string())]);
+        let xml = musicxml(&sheet);
+        assert_eq!(count(&xml, "<lyric"), 0);
+        assert!(xml.contains("<words>uno &lt;dos&gt;</words>"));
+        let pdf = String::from_utf8(chord_pdf(&sheet)).unwrap();
+        assert!(pdf.contains("(uno <dos>) Tj"));
+        assert!(pdf.contains("(canci\\363n) Tj"));
+        // A muted clip sings nothing.
+        if let Clip::Audio(audio) = &mut project.tracks[singer].arrangement[0].clip {
+            audio.muted = true;
+        }
+        assert_eq!(lyric_track(&project, Some(singer)), Some(other));
+    }
+
+    #[test]
+    fn a_clip_sings_only_the_part_of_the_file_it_plays() {
+        let mut project = song(vec![], vec![chord(0.0, 16.0, 0, Quality::Major)]);
+        let singer = sing(&mut project, 8.0, &[(0.5, "antes"), (1.0, "dentro"), (3.5, "después")]);
+        // From second 1 of the file, for four beats (two seconds).
+        let placed = &mut project.tracks[singer].arrangement[0];
+        placed.length = 4.0;
+        if let Clip::Audio(audio) = &mut placed.clip {
+            audio.offset = 1.0;
+            audio.length = 4.0;
+        }
+        let sheet = sheet(&project, "x", None, Some(singer)).unwrap();
+        let words: Vec<(usize, u32, &str)> = sheet.bars.iter().enumerate().flat_map(|(b, bar)| bar.words.iter().map(move |w| (b, w.0, w.1.as_str()))).collect();
+        assert_eq!(words, vec![(2, 0, "dentro")]);
+    }
+
+    #[test]
+    fn the_words_of_a_bar_are_cut_into_rows() {
+        assert!(rows("", 8.0, 100.0, 3).is_empty());
+        assert_eq!(rows("hola", 8.0, 100.0, 3), vec!["hola".to_string()]);
+        let long = rows("una frase bastante larga que no cabe en un compás de ninguna manera por mucho que se quiera", 8.0, 60.0, 3);
+        assert_eq!(long.len(), 3);
+        assert!(long[2].ends_with('…'));
+        assert!(long[0].starts_with("una"));
+        // Words under a line of bars push the next line down.
+        let mut project = song(vec![], (0..8).map(|b| chord(b as f64 * 4.0, 4.0, [0, 7][b % 2], Quality::Major)).collect());
+        let plain = String::from_utf8(chord_pdf(&sheet(&project, "x", None, None).unwrap())).unwrap();
+        let singer = sing(&mut project, 0.0, &[(0.0, "arriba")]);
+        let sung = String::from_utf8(chord_pdf(&sheet(&project, "x", None, Some(singer)).unwrap())).unwrap();
+        let height = |pdf: &str| -> f32 { pdf.lines().find(|l| l.ends_with("(5) Tj ET")).unwrap().split(' ').nth(7).unwrap().parse().unwrap() };
+        assert_eq!(height(&plain) - height(&sung), WORDS_ROW + 4.0);
+    }
+
+    #[test]
+    fn the_app_says_whose_words_the_sheet_carries() {
+        let dir = std::env::temp_dir().join(format!("pulse-score-words-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut project = song(vec![note(0.0, 1.0, 60)], vec![chord(0.0, 4.0, 0, Quality::Major)]);
+        sing(&mut project, 0.0, &[(0.0, "hola")]);
+        let mut app = PulseApp::headless(project);
+        app.selected_target = engine::Target::Track(0);
+        app.write_score(&dir.join("a.musicxml"));
+        assert!(app.status.as_deref().unwrap().contains("Lleva la letra de «Cantante»"), "{:?}", app.status);
+        assert!(std::fs::read_to_string(dir.join("a.musicxml")).unwrap().contains("<text>hola</text>"));
+        app.write_chord_sheet(&dir.join("a.pdf"));
+        assert!(app.status.as_deref().unwrap().contains("Lleva la letra de «Cantante»"), "{:?}", app.status);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

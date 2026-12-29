@@ -3536,7 +3536,7 @@ Cómo quedan:
 
 ## Partitura y hoja de acordes
 
-Pulse escribe la canción en papel de dos maneras: una **partitura** con la melodía y los acordes, para abrirla en un programa de partituras, y una **hoja de acordes** en PDF, para imprimirla y tocar.
+Pulse escribe la canción en papel de dos maneras: una **partitura** con la melodía y los acordes, para abrirla en un programa de partituras, y una **hoja de acordes** en PDF, para imprimirla y tocar. Las dos llevan la **letra** si la has transcrito (ver [[Letras]]).
 
 ### Partitura (MusicXML)
 
@@ -3548,6 +3548,7 @@ El archivo **.musicxml** se abre en MuseScore, Sibelius, Finale, Dorico y los de
 - La **melodía** de la pista seleccionada, como suena en el Arrangement.
 - Los **acordes** de la [[Pista de acordes]], sobre el pentagrama.
 - Los **marcadores** de la canción, como nombres de sección.
+- La **letra** de la voz, cada palabra bajo la nota en la que se canta.
 - La **tonalidad** (su armadura), el **tempo** y los **compases**, con sus cambios.
 
 Sin pista MIDI seleccionada, o si es una batería, la partitura lleva solo los acordes.
@@ -3561,6 +3562,14 @@ Sin pista MIDI seleccionada, o si es una batería, la partitura lleva solo los a
 - Los clips desactivados no van. Lo que una pista que sigue los acordes cambia al sonar tampoco: van las notas escritas.
 +++
 
++++ De dónde sale la letra
+- De la primera pista de audio, de arriba abajo, que tenga letra en el Arrangement. Si la pista seleccionada tiene letra, de esa.
+- Cada palabra va bajo la nota que empieza con ella, o bajo la que está sonando. Varias palabras en una nota van juntas.
+- Las palabras van enteras, sin partir en sílabas: sepáralas en el programa de partituras si lo necesitas.
+- Una palabra sin nota cerca, y toda la letra si no hay melodía, se escribe bajo el pentagrama, en su sitio.
+- Los clips desactivados no cuentan. El mensaje al guardar dice de qué pista es la letra.
++++
+
 ### Hoja de acordes (PDF)
 
 Elige **Archivo › Exportar hoja de acordes (PDF)…**.
@@ -3572,8 +3581,9 @@ Es una página con los acordes de la [[Pista de acordes]] compás a compás, cua
 - Cada acorde está donde cae dentro de su compás.
 - Un compás que sigue con el acorde anterior lleva **%**. Donde no suena ninguno pone **N.C.**
 - Los cambios de compás se indican sobre el compás donde ocurren.
+- La **letra** que se canta en cada compás va debajo de él, en pequeño. Sale de la misma pista que en la partitura.
 
-> Nota: la hoja no lleva la melodía ni la letra. Necesita acordes en la pista de acordes.
+> Nota: la hoja no lleva la melodía. Necesita acordes en la pista de acordes.
 
 ## Exportar audio
 

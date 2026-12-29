@@ -3533,7 +3533,7 @@ How they end up:
 
 ## Score and chord sheet
 
-Pulse writes the song on paper in two ways: a **score** with the melody and the chords, to open in a notation program, and a **chord sheet** as a PDF, to print and play from.
+Pulse writes the song on paper in two ways: a **score** with the melody and the chords, to open in a notation program, and a **chord sheet** as a PDF, to print and play from. Both carry the **lyrics** if you have transcribed them (see [[Lyrics]]).
 
 ### Score (MusicXML)
 
@@ -3545,6 +3545,7 @@ The **.musicxml** file opens in MuseScore, Sibelius, Finale, Dorico and the othe
 - The **melody** of the selected track, as it sounds in the Arrangement.
 - The **chords** of the [[Chord track]], above the staff.
 - The song's **markers**, as section names.
+- The **lyrics** of the vocal, each word under the note it is sung on.
 - The **key** (its signature), the **tempo** and the **time signatures**, with their changes.
 
 With no MIDI track selected, or if it is a drum track, the score carries the chords only.
@@ -3558,6 +3559,14 @@ With no MIDI track selected, or if it is a drum track, the score carries the cho
 - Disabled clips are left out. So is what a track that follows the chords changes when it plays: the written notes go.
 +++
 
++++ Where the lyrics come from
+- From the first audio track, top to bottom, that has lyrics in the Arrangement. If the selected track has lyrics, from that one.
+- Each word goes under the note that starts with it, or under the one sounding. Several words on one note go together.
+- Words go whole, not split into syllables: split them in the notation program if you need to.
+- A word with no note near it, and all the lyrics when there is no melody, is written under the staff, in its place.
+- Disabled clips don't count. The message on saving says which track the lyrics are from.
++++
+
 ### Chord sheet (PDF)
 
 Choose **File › Export chord sheet (PDF)…**.
@@ -3569,8 +3578,9 @@ It is a page with the chords of the [[Chord track]] bar by bar, four bars to a l
 - Each chord sits where it falls inside its bar.
 - A bar that carries on with the previous chord shows **%**. Where none sounds it says **N.C.**
 - Time signature changes are shown above the bar where they happen.
+- The **lyrics** sung in each bar go under it, in small type. They come from the same track as in the score.
 
-> Note: the sheet doesn't carry the melody or the lyrics. It needs chords on the chord track.
+> Note: the sheet doesn't carry the melody. It needs chords on the chord track.
 
 ## Exporting audio
 

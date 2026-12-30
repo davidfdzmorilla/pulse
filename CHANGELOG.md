@@ -22,6 +22,12 @@ still in `0.x`, so any release may change things.
 
 ### Added
 
+- Exporting can add the click in a file of its own (**Claqueta → En un
+  archivo aparte**): the song's metronome alone, starting and ending with
+  the mix or the stems, for whoever records over it.
+
+### Added
+
 - The count-in can be spoken: tick **Con voz** (**Spoken**) in its menu and
   a voice says each beat's number ("uno, dos, tres, cuatro") over the
   metronome, in Pulse's language.

@@ -3632,6 +3632,7 @@ Si el proyecto tiene versiones con nombre (ver [[Versiones del proyecto]]), marc
 
 - Los tres, a **44.1** o **48 kHz**.
 - **Normalizar**: lleva el pico a un valor. No está en stems. Por secciones, todas reciben la misma ganancia (la que lleva la más fuerte a ese valor), así conservan su volumen entre ellas.
+- **Claqueta → En un archivo aparte**: añade «… - claqueta» con el metrónomo de la canción y nada más, para quien vaya a grabar encima. Empieza y acaba con la mezcla o los stems, sigue los cambios de compás y de tempo, y lleva el primer tiempo de cada compás más agudo. No se normaliza ni cuenta para el pico. Con secciones o versiones hay una por cada una.
 
 > Nota: un MP3 sale normalizado, como mucho a −1 dBFS: al decodificarlo sube un poco, y a 0 saturaría.
 

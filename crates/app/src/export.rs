@@ -97,11 +97,13 @@ pub struct Settings {
     pub format: Format,
     /// MP3's bit rate (kbps).
     pub mp3_kbps: u32,
+    /// A file more with the song's metronome, as long as the others.
+    pub click: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { range: Range::Song, stems: false, bits: BitDepth::Int24, sample_rate: 48_000, normalize: None, stems_master: true, format: Format::Wav, mp3_kbps: 320 }
+        Self { range: Range::Song, stems: false, bits: BitDepth::Int24, sample_rate: 48_000, normalize: None, stems_master: true, format: Format::Wav, mp3_kbps: 320, click: false }
     }
 }
 
@@ -267,6 +269,33 @@ pub fn plan_versions(
 }
 
 fn plan_part(project: &Project, samples: &mut SampleCache, settings: &Settings, destination: &Path, range: (f64, f64), group: usize) -> Vec<Render> {
+    let mut renders = plan_sound(project, samples, settings, destination, range, group);
+    if settings.click {
+        // The metronome over the song with nothing in it: its tempo and its
+        // bars, as long as the other files and from the same beat.
+        let silent = silent(project);
+        let commands = sync::project_commands(&silent, samples, settings.sample_rate as f32, &HashSet::new());
+        let song = Song { click: true, ..Song::of(&silent) };
+        renders.push(Render { path: labelled(destination, tr("claqueta")), commands, track: None, range, song, group, level: group, plugins: false });
+    }
+    renders
+}
+
+/// `project` with its tempo, its bars and nothing that sounds.
+fn silent(project: &Project) -> Project {
+    let mut silent = project.clone();
+    for track in &mut silent.tracks {
+        let mut empty = Track::new(track.name.clone(), track.color, InstrumentKind::Synth(Default::default()));
+        (empty.kind, empty.depth, empty.id) = (track.kind, track.depth, track.id);
+        *track = empty;
+    }
+    silent.returns.iter_mut().for_each(|r| r.devices.clear());
+    silent.master.devices.clear();
+    silent
+}
+
+/// The mix, or one solo render per track.
+fn plan_sound(project: &Project, samples: &mut SampleCache, settings: &Settings, destination: &Path, range: (f64, f64), group: usize) -> Vec<Render> {
     let sample_rate = settings.sample_rate as f32;
     let song = Song::of(project);
     // Exports always play the automation as written, ignoring knobs moved by hand.
@@ -540,6 +569,8 @@ pub struct Song {
     pub held: f64,
     /// It has plugins: they are let go of on the UI thread (see [`OnUi`]).
     pub plugins: bool,
+    /// The metronome sounds in it (the click's own file).
+    pub click: bool,
 }
 
 impl Song {
@@ -553,7 +584,7 @@ impl Song {
                 _ => None,
             })
             .fold(0.0, f64::max);
-        Song { tempo: project.tempo, ring_out: ring_out(project), held, plugins: uses_plugins(project) }
+        Song { tempo: project.tempo, ring_out: ring_out(project), held, plugins: uses_plugins(project), click: false }
     }
 }
 
@@ -626,7 +657,7 @@ fn render_on(
         renderer.send(command);
     }
     for command in [
-        Command::SetMetronome(false),
+        Command::SetMetronome(song.click),
         Command::SetLoop { enabled: false, start: 0.0, end: 0.0 },
         Command::SetOutputLimit(false),
         Command::BackToArrangement,
@@ -1239,10 +1270,11 @@ fn write_all(renders: Vec<Render>, settings: Settings, progress: &AtomicU32, can
             return Ok(None);
         }
         // Stems keep their relative levels, so only the full mix is normalized.
-        let gain = if settings.stems || together { 1.0 } else { normalizing(&settings, peak) };
+        // The click neither: it is no part of the mix.
+        let gain = if settings.stems || together || render.song.click { 1.0 } else { normalizing(&settings, peak) };
         let path = written_as(&render.path);
         let clipped = write(&path, &left, &right, settings.sample_rate, if together { BitDepth::Float32 } else { bits }, gain)?;
-        Ok(Some((path, render.group, render.level, left.len(), peak, clipped)))
+        Ok(Some((path, render.group, render.level, left.len(), peak, clipped, render.song.click)))
     })
     .map_err(|e| if e == "Cancelado" { tr("Exportación cancelada").to_string() } else { e })?;
     let mut report = Report::default();
@@ -1250,10 +1282,12 @@ fn write_all(renders: Vec<Render>, settings: Settings, progress: &AtomicU32, can
     let mut lengths = Vec::new();
     report.silent = written.iter().filter(|w| w.is_none()).count();
     let mut levels = Vec::new();
-    for (path, group, level, frames, peak, clipped) in written.into_iter().flatten() {
+    for (path, group, level, frames, peak, clipped, click) in written.into_iter().flatten() {
+        // The peak reported is the song's, and so is the level of its sections.
+        let peak = if click { 0.0 } else { peak };
         peak_overall = peak_overall.max(peak);
         report.clipped += clipped;
-        levels.push((level, peak));
+        levels.push((level, peak, click));
         report.seconds = report.seconds.max(frames as f64 / settings.sample_rate as f64);
         lengths.push((group, frames));
         report.files.push(path);
@@ -1267,13 +1301,14 @@ fn write_all(renders: Vec<Render>, settings: Settings, progress: &AtomicU32, can
         }
     }
     if together {
-        for (path, &(level, _)) in report.files.iter().zip(&levels) {
+        for (path, &(level, _, click)) in report.files.iter().zip(&levels) {
             if cancel.load(Ordering::Relaxed) {
                 break;
             }
-            let loudest = levels.iter().filter(|(l, _)| *l == level).map(|&(_, p)| p).fold(0.0, f32::max);
+            let loudest = levels.iter().filter(|(l, _, _)| *l == level).map(|&(_, p, _)| p).fold(0.0, f32::max);
             let (left, right) = read_float(path)?;
-            report.clipped += write(path, &left, &right, settings.sample_rate, bits, normalizing(&settings, loudest))?;
+            let gain = if click { 1.0 } else { normalizing(&settings, loudest) };
+            report.clipped += write(path, &left, &right, settings.sample_rate, bits, gain)?;
         }
     }
     if cancel.load(Ordering::Relaxed) {
@@ -1520,6 +1555,9 @@ pub fn window(app: &mut PulseApp, ctx: &egui::Context) {
                     });
                 });
                 ui.end_row();
+                ui.label(tr("Claqueta"));
+                ui.checkbox(&mut s.click, tr("En un archivo aparte")).on_hover_text(tr("Añade un archivo con el metrónomo de la canción, que empieza y acaba con los demás: para quien vaya a grabar encima"));
+                ui.end_row();
                 if s.stems {
                     ui.label("Master");
                     ui.checkbox(&mut s.stems_master, tr("Con la cadena del master")).on_hover_text(tr("Sin ella, los stems sumados dan la mezcla (sin los efectos del master), salvo que un grupo o un retorno compriman o saturen"));
@@ -1762,7 +1800,7 @@ mod tests {
         let (mut renders, range, tempo) = render_demo(&settings);
         let render = renders.remove(0);
         let cancel = AtomicBool::new(false);
-        let (left, right) = super::render(render.commands, range, Song { tempo, ring_out: 0.5, held: 0.0, plugins: false }, 48_000.0, &cancel, &|_| {}).unwrap();
+        let (left, right) = super::render(render.commands, range, Song { tempo, ring_out: 0.5, held: 0.0, plugins: false, click: false }, 48_000.0, &cancel, &|_| {}).unwrap();
 
         let song_frames = (range.1 - range.0) * 60.0 / tempo * 48_000.0;
         assert!(left.len() as f64 >= song_frames, "the whole song is rendered");
@@ -1777,6 +1815,73 @@ mod tests {
         }
         let peak = peak(&left, &right);
         assert!(peak > 0.1 && peak < 4.0, "unexpected peak {peak}");
+    }
+
+    /// «Claqueta» adds a file with the metronome alone: a click on each beat
+    /// of what is exported, the first of each bar higher, as long as the mix
+    /// and left out of its normalizing and of the peak reported.
+    #[test]
+    fn the_click_is_exported_in_a_file_of_its_own() {
+        let dir = std::env::temp_dir().join(format!("pulse-click-export-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut project = Project::demo();
+        project.meter = engine::meter::Meter::new(engine::meter::TimeSig::new(3, 4));
+        let settings = Settings { click: true, range: Range::Loop, bits: BitDepth::Float32, normalize: Some(-1.0), ..Default::default() };
+        let plain = Settings { click: false, ..settings };
+        let mut samples = SampleCache::default();
+        let (start, end) = beat_range(&project, settings.range).unwrap();
+        assert_eq!(plan(&project, &mut samples, &plain, &dir.join("sola.wav")).len(), 1);
+        let renders = plan(&project, &mut samples, &settings, &dir.join("demo.wav"));
+        let names: Vec<String> = renders.iter().map(|r| r.path.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        assert_eq!(names, ["demo.wav", "demo - claqueta.wav"]);
+        let report = run(renders, settings, &AtomicU32::new(0), &AtomicBool::new(false)).unwrap();
+        let alone = run(plan(&project, &mut samples, &plain, &dir.join("sola.wav")), plain, &AtomicU32::new(0), &AtomicBool::new(false)).unwrap();
+        assert_eq!(report.files.len(), 2);
+        let (mix, _) = read_float(&report.files[0]).unwrap();
+        let (click, right) = read_float(&report.files[1]).unwrap();
+        let (mix_alone, _) = read_float(&alone.files[0]).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+        assert_eq!(click, right);
+        assert_eq!(click.len(), mix.len(), "as long as the mix, tail and all");
+        assert_eq!(mix, mix_alone, "the mix has no click in it");
+        assert_eq!(report.peak_db, alone.peak_db, "the peak reported is the song's");
+        let loudest = click.iter().fold(0f32, |m, s| m.max(s.abs()));
+        assert!((0.3..0.36).contains(&loudest), "the click as it sounds, not normalized: {loudest}");
+
+        let beat = 60.0 / project.tempo * 48_000.0;
+        let ms = 48usize;
+        for k in 0..(end - start) as usize {
+            let at = (k as f64 * beat).round() as usize;
+            let rms = |from: usize, to: usize| (click[from..to].iter().map(|s| s * s).sum::<f32>() / (to - from) as f32).sqrt();
+            assert!(rms(at, at + 10 * ms) > 0.05, "a click on beat {k}");
+            if k > 0 {
+                assert!(rms(at - 10 * ms, at - ms) < 1e-3, "and silence before it");
+            }
+            // 1600 Hz on a bar's first beat, 1000 Hz on the others.
+            let crossings = click[at..at + 5 * ms].windows(2).filter(|w| (w[0] >= 0.0) != (w[1] >= 0.0)).count();
+            let downbeat = project.meter.bar_at(start + k as f64).1 < 1e-9;
+            assert_eq!(crossings >= 13, downbeat, "beat {k}: {crossings} crossings");
+        }
+    }
+
+    /// The click follows the tempo the Master's automation sets, not the
+    /// project's own: at 60 BPM, a click a second.
+    #[test]
+    fn the_exported_click_follows_the_tempo_automation() {
+        let mut project = Project::empty();
+        project.tempo = 120.0;
+        project.master.automation = vec![engine::model::AutomationLane { param: engine::model::Param::Tempo, points: [(0.0, 60.0), (64.0, 60.0)].iter().map(|&(beat, value)| engine::model::AutomationPoint { beat, value, curve: 0.0 }).collect() }];
+        (project.loop_enabled, project.loop_start, project.loop_end) = (true, 0.0, 8.0);
+        let settings = Settings { click: true, range: Range::Loop, ..Default::default() };
+        let click = plan(&project, &mut SampleCache::default(), &settings, Path::new("/tmp/tempo.wav")).pop().unwrap();
+        assert!(click.song.click);
+        let (left, _) = render(click.commands, click.range, click.song, 48_000.0, &AtomicBool::new(false), &|_| {}).unwrap();
+        assert!(left.len() >= 8 * 48_000, "{}", left.len());
+        let rms = |from: usize| (left[from..from + 480].iter().map(|s| s * s).sum::<f32>() / 480.0).sqrt();
+        for second in 0..8 {
+            assert!(rms(second * 48_000) > 0.05, "a click at second {second}");
+            assert!(rms(second * 48_000 + 24_000) < 1e-3, "and none half a second later");
+        }
     }
 
     /// Each stem ends with its own tail; written, they all last as long as the longest.
@@ -1806,7 +1911,7 @@ mod tests {
         // The bass only plays from bar 5: its stem is silent over the first four bars.
         let bass = renders.into_iter().nth(1).unwrap();
         let cancel = AtomicBool::new(false);
-        let (left, _) = super::render(bass.commands, (0.0, 16.0), Song { tempo, ring_out: 0.5, held: 0.0, plugins: false }, 48_000.0, &cancel, &|_| {}).unwrap();
+        let (left, _) = super::render(bass.commands, (0.0, 16.0), Song { tempo, ring_out: 0.5, held: 0.0, plugins: false, click: false }, 48_000.0, &cancel, &|_| {}).unwrap();
         let first_bars = (16.0 * 60.0 / tempo * 48_000.0) as usize;
         assert!(left[..first_bars].iter().all(|s| s.abs() < 1e-3), "only the bass should be in its stem");
     }

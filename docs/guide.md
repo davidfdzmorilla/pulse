@@ -3629,6 +3629,7 @@ If the project has named versions (see [[Project versions]]), tick under **Versi
 
 - All three, at **44.1** or **48 kHz**.
 - **Normalize**: brings the peak to a value. Not available for stems. By sections, all get the same gain (the one that brings the loudest to that value), so they keep their levels against each other.
+- **Click → In a file of its own**: adds "… - click" with the song's metronome and nothing else, for whoever records over it. It starts and ends with the mix or the stems, follows the changes of time signature and tempo, and has the first beat of each bar higher. It isn't normalized and doesn't count towards the peak. With sections or versions there is one for each.
 
 > Note: an MP3 comes out normalized, at most to −1 dBFS: decoding it raises it slightly, and at 0 it would clip.
 

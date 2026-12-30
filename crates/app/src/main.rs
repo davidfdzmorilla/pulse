@@ -38,6 +38,8 @@ mod files;
 #[cfg(test)]
 mod cut_tests;
 #[cfg(test)]
+mod count_tests;
+#[cfg(test)]
 mod fidelity_tests;
 #[cfg(test)]
 mod freeze_tests;

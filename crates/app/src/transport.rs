@@ -211,6 +211,7 @@ pub fn show(app: &mut PulseApp, ui: &mut egui::Ui) {
             b => fill(tr("Cuenta {} c."), &[&b]),
         };
         let mut chosen = bars;
+        let mut voice = app.settings.count_in_voice;
         egui::ComboBox::from_id_salt("count_in")
             .selected_text(label(bars))
             .width(84.0)
@@ -218,12 +219,15 @@ pub fn show(app: &mut PulseApp, ui: &mut egui::Ui) {
                 for b in [0, 1, 2, 4] {
                     ui.selectable_value(&mut chosen, b, label(b));
                 }
+                ui.separator();
+                ui.checkbox(&mut voice, tr("Con voz")).on_hover_text(tr("Una voz dice el número de cada tiempo durante la cuenta atrás, además del metrónomo"));
             })
             .response
             .on_hover_text(tr("Cuenta atrás: compases que suena el metrónomo antes de empezar a grabar"));
-        if chosen != bars {
+        if chosen != bars || voice != app.settings.count_in_voice {
             let mut next = app.settings.clone();
             next.count_in_bars = chosen;
+            next.count_in_voice = voice;
             app.set_settings(next);
         }
         let armed = app.settings.automation_arm;
@@ -643,6 +647,31 @@ mod tests {
         s.frames(3);
         assert!(s.has("-4,2") && s.has("-10,1 LUFS"));
         s.shot_of("medidor-con-margen", around);
+    }
+
+    /// «Con voz», in the count-in's menu, turns the spoken count on and off
+    /// without changing the bars, and is kept with the preferences.
+    #[test]
+    fn the_count_in_menu_turns_its_voice_on() {
+        let app = PulseApp::headless(crate::project::Project::empty());
+        assert!(app.spoken_count().is_none());
+        let mut s = crate::produccion::Studio::new(app, std::env::temp_dir().join("pulse-cuenta"));
+        s.click("Sin cuenta");
+        s.click("Cuenta 2 c.");
+        assert_eq!((s.app.settings.count_in_bars, s.app.settings.count_in_voice), (2, false));
+        s.click("Cuenta 2 c.");
+        s.click("Con voz");
+        assert_eq!((s.app.settings.count_in_bars, s.app.settings.count_in_voice), (2, true));
+        let count = s.app.spoken_count().expect("the voice");
+        assert_eq!(count.tongue(), engine::count::Tongue::Spanish);
+        assert!(!count.word(4).is_empty());
+        let saved = serde_json::to_string(&s.app.settings).unwrap();
+        assert!(serde_json::from_str::<crate::settings::Settings>(&saved).unwrap().count_in_voice);
+        if !s.has("Con voz") {
+            s.click("Cuenta 2 c.");
+        }
+        s.click("Con voz");
+        assert!(!s.app.settings.count_in_voice && s.app.spoken_count().is_none());
     }
 
     /// The transport and an Arrangement with a waltz that turns 7/8, to PNG:

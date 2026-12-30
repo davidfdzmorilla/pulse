@@ -674,6 +674,7 @@ impl PulseApp {
             self.audio.send(command);
         }
         self.audio.send(Command::SetCountIn(self.settings.count_in_bars as f64));
+        self.audio.send(Command::SetSpokenCount(self.spoken_count()));
         self.audio.send(Command::SetCompensation(self.settings.compensate));
         self.sync_midi_map();
         self.show_sample_errors();

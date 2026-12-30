@@ -2,6 +2,7 @@
 
 mod audio;
 pub mod convolution;
+pub mod count;
 pub mod cpu;
 pub mod dsp;
 mod dynamics;

@@ -47,6 +47,9 @@ pub struct Settings {
     /// Bars the metronome counts before recording starts the transport.
     #[serde(default)]
     pub count_in_bars: u32,
+    /// A voice says each beat's number during the count-in.
+    #[serde(default)]
+    pub count_in_voice: bool,
     /// Milliseconds recorded audio is moved earlier, on top of the latency the
     /// devices report (negative: later).
     #[serde(default)]
@@ -98,7 +101,7 @@ fn four() -> u32 {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { audio: AudioSettings::default(), reopen_last: true, welcome_at_start: true, lessons_done: Vec::new(), plugin_folders: Vec::new(), check_updates: true, skipped_version: None, last_version: None, automation_arm: true, browser_folders: Vec::new(), library: None, count_in_bars: 0, record_offset_ms: 0.0, loops_follow_key: true, preview_in_tempo: true, new_from: None, export: Default::default(), beatbox: Default::default(), compensate: true, new_clip_bars: 4, detail_share: None, blocked_plugins: Vec::new(), language: None, unknown: Default::default() }
+        Self { audio: AudioSettings::default(), reopen_last: true, welcome_at_start: true, lessons_done: Vec::new(), plugin_folders: Vec::new(), check_updates: true, skipped_version: None, last_version: None, automation_arm: true, browser_folders: Vec::new(), library: None, count_in_bars: 0, count_in_voice: false, record_offset_ms: 0.0, loops_follow_key: true, preview_in_tempo: true, new_from: None, export: Default::default(), beatbox: Default::default(), compensate: true, new_clip_bars: 4, detail_share: None, blocked_plugins: Vec::new(), language: None, unknown: Default::default() }
     }
 }
 
@@ -153,6 +156,7 @@ impl PulseApp {
             crate::library::prepare();
         }
         let count_in = settings.count_in_bars != self.settings.count_in_bars;
+        let voice = settings.count_in_voice != self.settings.count_in_voice;
         let compensate = settings.compensate != self.settings.compensate;
         let plugin_folders = settings.plugin_folders != self.settings.plugin_folders;
         let blocked = settings.blocked_plugins != self.settings.blocked_plugins;
@@ -180,6 +184,10 @@ impl PulseApp {
         if count_in {
             self.audio.send(engine::Command::SetCountIn(self.settings.count_in_bars as f64));
         }
+        // In the language Pulse is in.
+        if voice || (language && self.settings.count_in_voice) {
+            self.audio.send(engine::Command::SetSpokenCount(self.spoken_count()));
+        }
         if compensate {
             self.audio.send(engine::Command::SetCompensation(self.settings.compensate));
         }
@@ -191,6 +199,15 @@ impl PulseApp {
         if audio_changed {
             self.restart_audio();
         }
+    }
+
+    /// The count-in's voice, if it is on: in Pulse's language, at the engine's rate.
+    pub fn spoken_count(&self) -> Option<std::sync::Arc<engine::count::SpokenCount>> {
+        let tongue = match crate::i18n::current() {
+            crate::i18n::Language::Spanish => engine::count::Tongue::Spanish,
+            crate::i18n::Language::English => engine::count::Tongue::English,
+        };
+        self.settings.count_in_voice.then(|| std::sync::Arc::new(engine::count::SpokenCount::new(tongue, self.audio.sample_rate())))
     }
 
     /// Restarts the engine with the audio settings, and everything that hangs on it.
@@ -460,7 +477,7 @@ mod tests {
         let settings: Settings = serde_json::from_str("{}").unwrap();
         assert_eq!(settings, Settings::default());
         assert!(settings.reopen_last);
-        let custom = Settings { audio: AudioSettings { output: Some("Altavoces".into()), input: None, sample_rate: Some(44_100), buffer: Some(128), threads: Some(3) }, reopen_last: false, welcome_at_start: false, lessons_done: vec!["ritmo".into()], plugin_folders: vec![PathBuf::from("/x")], check_updates: false, skipped_version: Some("0.2.0".into()), last_version: Some("0.1.2".into()), automation_arm: false, browser_folders: vec![PathBuf::from("/Volumes/Muestras")], library: Some("/Volumes/Musica/Pulse".into()), count_in_bars: 2, record_offset_ms: -3.5, loops_follow_key: false, preview_in_tempo: false, new_from: Some("Beat".into()), export: Default::default(), beatbox: crate::beatbox::Examples(vec![(crate::beatbox::Drum::Hat, [-30.0, -20.5, -10.0, -3.0, -1.0])]), compensate: false, new_clip_bars: 2, detail_share: Some(0.55), blocked_plugins: vec![crate::plugin_guard::PluginKey { name: "Roto".into(), path: "/x/Roto.vst3".into(), cid: "AB".into() }], language: Some(crate::i18n::Language::English), unknown: Default::default() };
+        let custom = Settings { audio: AudioSettings { output: Some("Altavoces".into()), input: None, sample_rate: Some(44_100), buffer: Some(128), threads: Some(3) }, reopen_last: false, welcome_at_start: false, lessons_done: vec!["ritmo".into()], plugin_folders: vec![PathBuf::from("/x")], check_updates: false, skipped_version: Some("0.2.0".into()), last_version: Some("0.1.2".into()), automation_arm: false, browser_folders: vec![PathBuf::from("/Volumes/Muestras")], library: Some("/Volumes/Musica/Pulse".into()), count_in_bars: 2, count_in_voice: true, record_offset_ms: -3.5, loops_follow_key: false, preview_in_tempo: false, new_from: Some("Beat".into()), export: Default::default(), beatbox: crate::beatbox::Examples(vec![(crate::beatbox::Drum::Hat, [-30.0, -20.5, -10.0, -3.0, -1.0])]), compensate: false, new_clip_bars: 2, detail_share: Some(0.55), blocked_plugins: vec![crate::plugin_guard::PluginKey { name: "Roto".into(), path: "/x/Roto.vst3".into(), cid: "AB".into() }], language: Some(crate::i18n::Language::English), unknown: Default::default() };
         let text = serde_json::to_string(&custom).unwrap();
         assert_eq!(serde_json::from_str::<Settings>(&text).unwrap(), custom);
     }

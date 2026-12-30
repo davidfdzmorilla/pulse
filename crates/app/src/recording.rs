@@ -953,8 +953,13 @@ mod tests {
     fn takes_are_kept_on_disk_while_recording_whatever_the_track_is_called() {
         use crate::midi_map::Transport;
         use engine::model::Clip;
-        for name in ["Voz 1/2", "Bajo: DI*?"] {
+        for (i, name) in ["Voz 1/2", "Bajo: DI*?"].into_iter().enumerate() {
             let mut app = crate::app::PulseApp::headless(crate::project::Project::demo());
+            // A project of its own: no other test records into its folder, so
+            // none can take the name of the copy once it is gone.
+            let dir = std::env::temp_dir().join(format!("pulse-safety-{}-{i}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            app.file = Some(dir.join("toma.pulse"));
             let (audio, mut engine) = crate::app::Audio::detached();
             app.audio = audio;
             for track in &mut app.project.tracks {
@@ -1006,6 +1011,7 @@ mod tests {
             assert_eq!(lane.len(), 1, "{name}: {:?}", app.status);
             let Clip::Audio(take) = &lane[0].clip else { panic!() };
             assert!(std::path::Path::new(&take.sample).exists(), "{}", take.sample);
+            let _ = std::fs::remove_dir_all(&dir);
         }
     }
 

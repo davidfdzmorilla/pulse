@@ -104,7 +104,7 @@ The transport is the bar at the top: from there you play, stop, record and contr
 | **► Play** / **■ Stop** | {Espacio}. |
 | **● Record** | {F9}: records into the Arrangement. |
 | **Capture MIDI** | {⇧⌘C}: a clip with what you just played, even if you weren't recording. It lights up when there's something to capture. See [[Recording#Capturing what you just played]]. |
-| **Count-in** | No count-in, or 1, 2 or 4 bars of metronome before recording. |
+| **Count-in** | No count-in, or 1, 2 or 4 bars of metronome before recording, with a voice counting the beats if you tick **Spoken**. |
 | **A** (Automation Arm) | When it's on, recording also records the controls you move. See [[Automation]]. |
 | **⟲ Loop** | Repeats part of the Arrangement. Next to it, its start and length; you pick the region in the strip at the top of the Arrangement. |
 | **Punch in** / **punch out** | The two red buttons next to the loop: when recording into the Arrangement, only record from the loop's start and/or up to its end. See [[Recording]]. |
@@ -594,6 +594,8 @@ Next to the record button, choose **No count-in**, **Count-in 1 bar**, **Count-i
 
 - It works for the Arrangement and for Session slots when the transport is stopped.
 - Stopping cancels it.
+- **Spoken**, in the same menu, makes a voice say each beat's number over the metronome: "one, two, three, four" in 4/4, up to seven in 7/8, and "one, two" in 6/8, which is counted in two. It speaks in Pulse's language and says up to twelve; beyond that only the metronome plays.
+- The voice only plays through the output, like the metronome: it isn't recorded or exported.
 
 ### Recording audio
 

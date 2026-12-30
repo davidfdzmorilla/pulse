@@ -278,6 +278,8 @@ pub enum Garbage {
     Monitor(Box<MonitorInput>),
     /// A Convolution Reverb's response it no longer plays.
     Kernel(Arc<crate::convolution::ConvKernel>),
+    /// The count-in's voice it no longer speaks with.
+    Count(Arc<crate::count::SpokenCount>),
 }
 
 /// An instrument built off the audio thread, ready to replace a track's one.
@@ -471,6 +473,9 @@ pub enum Command {
     /// Bars the metronome counts before a recording starts the transport (0: none),
     /// in the time signature where the song starts.
     SetCountIn(f64),
+    /// The voice that says each beat's number during the count-in, on top of
+    /// its clicks (none: only the clicks).
+    SetSpokenCount(Option<Arc<crate::count::SpokenCount>>),
     /// Plays an audio file once over the output (the browser's preview), or stops
     /// the one playing.
     PreviewSample(Option<Arc<Sample>>),
@@ -2375,6 +2380,9 @@ pub struct Engine {
     counting: Option<f64>,
     click: Click,
     click_buffer: Vec<f32>,
+    /// The count-in's voice, if it speaks, and what it is saying.
+    spoken: Option<Arc<crate::count::SpokenCount>>,
+    speaker: crate::count::Speaker,
     input_track: Option<usize>,
     arrangement_record: bool,
     /// See [`SharedState::laps`].
@@ -2991,6 +2999,8 @@ impl Engine {
             counting: None,
             click: Click::new(sample_rate),
             click_buffer: vec![0.0; MAX_BLOCK],
+            spoken: None,
+            speaker: Default::default(),
             preview: None,
             preview_buffer: vec![0.0; 2 * MAX_BLOCK],
             preview_clip: None,
@@ -3226,6 +3236,10 @@ impl Engine {
             let frame = ((beat - done) / beats_per_sample).round() as usize;
             let downbeat = ((beat / sig.bar()) - (beat / sig.bar()).round()).abs() < 1e-6;
             self.click.trigger(downbeat, frame.min(n - 1));
+            // The beat's number in its bar, said from the beat on.
+            let bar = (beat / sig.bar() + 1e-6).floor() * sig.bar();
+            let number = ((beat - bar) / sig.count()).round() as usize + 1;
+            self.speaker.say(number, frame.min(n - 1));
         }
         if end >= self.count_in_beats - 1e-9 {
             self.counting = None;
@@ -3252,7 +3266,9 @@ impl Engine {
                 self.scene_queued = None;
                 self.arrangement_record = false;
                 self.playing = false;
-                self.counting = None;
+                if self.counting.take().is_some() {
+                    self.speaker.stop();
+                }
                 self.position = self.start_marker;
             }
             Command::SetPosition(beat) => {
@@ -3621,6 +3637,12 @@ impl Engine {
                 }
             }
             Command::SetCountIn(bars) => self.count_in_bars = bars.max(0.0),
+            Command::SetSpokenCount(count) => {
+                self.speaker = Default::default();
+                if let Some(old) = std::mem::replace(&mut self.spoken, count) {
+                    self.discard(Garbage::Count(old));
+                }
+            }
             Command::PreviewSample(sample) => {
                 self.stop_previews();
                 self.preview = sample.map(|s| (s, 0.0));
@@ -4179,6 +4201,9 @@ impl Engine {
         let click = &mut self.click_buffer[..n];
         click.fill(0.0);
         self.click.render(click);
+        if let Some(count) = &self.spoken {
+            self.speaker.render(count, click);
+        }
         // With the song, as late as it comes out.
         self.click_delay.process(click, None);
         let preview = &self.preview_buffer;
@@ -5960,6 +5985,47 @@ mod tests {
         assert!(tail.iter().fold(0f32, |m, v| m.max(v.abs())) > 0.4, "the tone comes through");
         let gaps = tail.windows(4).filter(|w| w.iter().all(|v| v.abs() < 0.01)).count();
         assert_eq!(gaps, 0, "no dropouts");
+    }
+
+    /// With a voice, the count-in says each beat's number on its click; without
+    /// a recording, or once the voice is taken away, nothing speaks.
+    #[test]
+    fn the_count_in_says_the_number_of_each_beat() {
+        use crate::count::{SpokenCount, Tongue};
+        let count = Arc::new(SpokenCount::new(Tongue::Spanish, 48_000.0));
+        // What the voice adds to the clicks, a beat (24 000 frames) at a time.
+        let said = |h: &mut Harness, spoken: Option<Arc<SpokenCount>>| -> Vec<f32> {
+            h.send(Command::Stop);
+            h.send(Command::SetSpokenCount(spoken));
+            h.send(Command::RecordClip { track: 0, slot: 0 });
+            h.run_beats(6.0).chunks(2).map(|f| f[0]).collect()
+        };
+        let mut h = Harness::new();
+        h.send(Command::SetMeter(crate::meter::Meter::new(crate::meter::TimeSig::new(3, 4))));
+        h.send(Command::SetCountIn(2.0));
+        let clicks = said(&mut h, None);
+        let voiced = said(&mut h, Some(count.clone()));
+        // Two bars of 3/4: «uno, dos, tres» twice, each from its beat on.
+        for (beat, number) in [1, 2, 3, 1, 2, 3].into_iter().enumerate() {
+            let word = count.word(number);
+            let from = beat * 24_000;
+            let n = word.len().min(24_000);
+            let off = (0..n).map(|i| (voiced[from + i] - clicks[from + i] - word[i]).abs()).fold(0f32, f32::max);
+            assert!(off < 1e-5, "beat {beat} says {number}: {off}");
+        }
+        // Playing does not count in, so it says nothing.
+        h.send(Command::Stop);
+        h.send(Command::Play);
+        let playing = h.run_beats(2.0);
+        assert!(playing.iter().all(|s| *s == 0.0));
+        // Stop in the middle of a word cuts it short.
+        h.send(Command::Stop);
+        h.send(Command::RecordClip { track: 0, slot: 0 });
+        h.run_beats(0.2);
+        h.send(Command::Stop);
+        let after = h.run_beats(1.0);
+        assert!(after[2 * 512..].iter().all(|s| s.abs() < 1e-3), "the word is gone in a few milliseconds");
+        assert_eq!(said(&mut h, None), clicks, "and without the voice, the clicks alone");
     }
 
     #[test]

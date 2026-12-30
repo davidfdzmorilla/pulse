@@ -102,7 +102,7 @@ El transporte es la barra de arriba: desde ahí reproduces, paras, grabas y cont
 | **► Reproducir** / **■ Parar** | {Espacio}. |
 | **● Grabar** | {F9}: graba en el Arrangement. |
 | **Capturar MIDI** | {⇧⌘C}: un clip con lo último que has tocado, aunque no grabaras. Se enciende cuando hay algo. Ver [[Grabar#Capturar lo que acabas de tocar]]. |
-| **Cuenta atrás** | Sin cuenta, 1, 2 o 4 compases de metrónomo antes de grabar. |
+| **Cuenta atrás** | Sin cuenta, 1, 2 o 4 compases de metrónomo antes de grabar, con una voz que cuenta los tiempos si marcas **Con voz**. |
 | **A** (Armar automatización) | Encendido, al grabar se graban también los controles que muevas. Ver [[Automatización]]. |
 | **⟲ Loop** | Repite una parte del Arrangement. Al lado, su inicio y su longitud; la región se elige en la franja de arriba del Arrangement. |
 | **Punch in** / **punch out** | Los dos botones rojos junto al loop: al grabar en el Arrangement, solo se graba desde el inicio del loop y/o hasta su final. Ver [[Grabar]]. |
@@ -593,6 +593,8 @@ Junto al botón de grabar elige **Sin cuenta**, **Cuenta 1 c.**, **Cuenta 2 c.**
 
 - Vale para el Arrangement y para los slots de Session cuando el transporte está parado.
 - Parar la cancela.
+- **Con voz**, en el mismo menú, hace que una voz diga el número de cada tiempo sobre el metrónomo: «uno, dos, tres, cuatro» en 4/4, hasta siete en 7/8, y «uno, dos» en 6/8, que se cuenta a dos. Habla en el idioma de Pulse y dice hasta doce; a partir de ahí solo suena el metrónomo.
+- La voz solo suena por la salida, como el metrónomo: no se graba ni se exporta.
 
 ### Grabar audio
 

@@ -429,6 +429,8 @@ pub const EN: &[(&str, &str)] = &[
     ("Cuenta 1 c.", "Count-in 1 bar"),
     ("Cuenta {} c.", "Count-in {} bars"),
     ("Cuenta atrás: compases que suena el metrónomo antes de empezar a grabar", "Count-in: bars of metronome before recording starts"),
+    ("Con voz", "Spoken"),
+    ("Una voz dice el número de cada tiempo durante la cuenta atrás, además del metrónomo", "A voice says each beat's number during the count-in, on top of the metronome"),
     ("Armar automatización: encendido, al grabar se graban los controles que muevas. Clic para apagarlo", "Automation arm: on, recording records the controls you move. Click to turn it off"),
     ("Armar automatización: apagado, al grabar no se graban los controles. Clic para encenderlo", "Automation arm: off, recording doesn't record the controls. Click to turn it on"),
     ("Loop del Arrangement", "Arrangement loop"),

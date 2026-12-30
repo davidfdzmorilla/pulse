@@ -20,6 +20,12 @@ still in `0.x`, so any release may change things.
 
 ## [Unreleased]
 
+### Added
+
+- The score (MusicXML) and the chord sheet (PDF) carry the lyrics of the
+  vocal: each word under the note it is sung on in the score, and the words
+  of each bar under it in the chord sheet.
+
 ### Fixed
 
 - Cleaning a take no longer turns down a sound that has no pauses (an
